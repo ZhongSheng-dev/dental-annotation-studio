@@ -1,0 +1,166 @@
+import {create} from 'zustand'
+import {api} from '../api/client'
+import type {Changes,Dataset,Entity,Entry,ImageDetail,ImageSummary,Kind,Status,Tooth,Lesion} from '../types/studio'
+import {coords,fit,Size,Viewport} from '../utils/coordinates'
+import {allowed} from '../utils/fdi'
+
+type Command={entity:Entity;id?:string;data?:Changes;restore?:Lesion[];alias?:string;finding?:boolean}
+type Mode='quick'|'lesion'|'manual'
+interface State {
+ datasets:Dataset[];dataset:string;catalog:Entry[];list:ImageSummary[];image?:ImageDetail;selected?:string
+ mode:Mode;kind:Kind;space:boolean;view:Viewport;size:Size;opacity:number;labels:boolean;boxes:boolean;lesions:boolean
+ modal?:'import'|'report';error?:string;pending:number;loading:boolean;failed:boolean
+ past:Command[];future:Command[];filters:{search:string;view:string;split:string;status:string}
+ init:(id?:string)=>Promise<void>;open:(id:string)=>Promise<void>;step:(direction:number)=>void;fit:()=>void
+ edit:(command:Command)=>void;undo:()=>void;redo:()=>void;remove:()=>void;quick:(kind:Kind,status:Status)=>void
+}
+const empty={search:'',view:'',split:'',status:''}
+export function filtered(s:State){
+ const f=s.filters
+ return s.list.filter(i=>i.relative_path.toLowerCase().includes(f.search.toLowerCase())&&(!f.view||i.view===f.view)&&(!f.split||i.dataset_split===f.split)&&(!f.status||i.annotation_status===f.status))
+}
+export const tooth=(s:State)=>s.image?.teeth.find(t=>t.id===s.selected)
+export const lesion=(s:State)=>s.image?.lesions.find(t=>t.id===s.selected)
+const aliases=new Map<string,string>()
+function resolve(id:string):string{
+ while(aliases.has(id))id=aliases.get(id)!
+ return id
+}
+function fields(row:Tooth|Lesion):Changes{
+ const common={...coords(row),notes:row.notes}
+ if('confirmed_fdi' in row){
+  const {confirmed_fdi,mapping_status,presence_status,visibility_status,geometry_type}=row
+  return {...common,confirmed_fdi,mapping_status,presence_status,visibility_status,geometry_type}
+ }
+ const {tooth_instance_id,lesion_type,granularity,status,reviewer_id}=row
+ return {...common,tooth_instance_id,lesion_type,granularity,status,reviewer_id}
+}
+
+// Execute against the latest versions and return the inverse for the opposite stack.
+async function perform(image:ImageDetail,c:Command){
+ const {entity,restore,alias}=c
+ const data=c.data&&{...c.data}
+ if(data?.tooth_instance_id)data.tooth_instance_id=resolve(data.tooth_instance_id)
+ if(data&&!allowed(data.lesion_type??'',data.granularity??''))throw Error('牙齦炎不可使用整牙框')
+ const id=c.id&&resolve(c.id)
+ const base='/images/'+image.id
+ const row=entity==='images'?image:image[entity].find(r=>r.id===id)
+ if(id&&!row)throw Error('找不到標註，請重新載入')
+ let inverse:Command
+ if(row&&'teeth' in row){
+  const {view,dataset_split,subject_id,annotation_status}=row
+  inverse={entity,id:row.id,data:{view,dataset_split,subject_id,annotation_status}}
+ }else if(row){
+  inverse={entity,id:data?id:undefined,data:fields(row),alias:data?undefined:id,
+   restore:!data&&entity==='teeth'?image.lesions.filter(l=>l.tooth_instance_id===id):undefined}
+ }else inverse={entity}
+ const path='/'+entity+'/'+id
+ const result=!data?await api.write(path+'?expected_version='+row!.version,'DELETE'):
+  c.finding?await api.write(base+'/tooth-findings','PUT',{...data,expected_version:row?.version}):
+  row?await api.write(path,'PATCH',{...data,expected_version:row.version}):
+  await api.write(base+'/'+entity,'POST',data)
+ if(!row)inverse.id=result.id
+ // Soft deletes cannot be reversed in place. Redirect older stack entries to new IDs.
+ if(alias)aliases.set(resolve(alias),result.id)
+ if(restore?.length){
+  const current=await api.image(image.id)
+  for(const l of restore){
+   const finding=l.granularity==='tooth_level_only'
+   await perform(current,finding?{entity:'lesions',alias:l.id,data:fields(l)}:
+    {entity:'lesions',id:l.id,data:{tooth_instance_id:result.id}})
+  }
+ }
+ const parent=row&&'granularity' in row&&row.granularity==='tooth_level_only'?row.tooth_instance_id:undefined
+ return {inverse,selected:data?result.id:parent??undefined}
+}
+
+let queue=Promise.resolve()
+export const useStudioStore=create<State>((set,get)=>{
+ function update(image:ImageDetail){
+  const {teeth,lesions,imported_annotations,class_reviews,...summary}=image
+  set(s=>({image,list:s.list.map(i=>i.id===image.id?summary:i)}))
+ }
+ function enqueue(command?:Command,direction?:'past'|'future'){
+  if(!get().image||get().loading)return
+  const selectionAtEdit=get().selected
+  set(s=>({pending:s.pending+1,failed:false}))
+  queue=queue.then(async()=>{
+   const s=get(), image=s.image!
+   let c=direction?s[direction].at(-1):command
+   if(!c)return
+   if(c.finding){
+    const existing=image.lesions.find(l=>l.tooth_instance_id===c!.data?.tooth_instance_id&&l.lesion_type===c!.data?.lesion_type&&l.granularity==='tooth_level_only')
+    c={...c,id:existing?.id}
+   }
+   const {inverse,selected}=await perform(image,c)
+   const fresh=await api.image(image.id)
+   update(fresh)
+   const history=direction==='past'?{past:s.past.slice(0,-1),future:[...s.future,inverse]}:
+    {past:[...s.past,inverse].slice(-100),future:direction?s.future.slice(0,-1):[]}
+   set(history)
+   const changesSelection=direction||!c.id||!c.data
+   if(changesSelection&&!c.finding&&c.entity!=='images'&&get().selected===selectionAtEdit){
+    set({selected:fresh.lesions.find(l=>l.id===selected&&l.granularity==='tooth_level_only')?.tooth_instance_id??selected})
+   }
+  }).catch(async e=>{
+   set({error:String(e),failed:true})
+   try{
+    const old=get().image!,fresh=await api.image(old.id)
+    if(old.annotation_version!==fresh.annotation_version)set({past:[],future:[]})
+    update(fresh)
+   }catch{set({past:[],future:[]})}
+  }).finally(()=>set(s=>({pending:s.pending-1})))
+ }
+ return {
+  datasets:[],dataset:'',catalog:[],list:[],filters:empty,mode:'quick',kind:'caries',space:false,
+  size:{width:1,height:1},view:{scale:1,x:0,y:0},opacity:.9,labels:true,boxes:true,lesions:true,
+  past:[],future:[],pending:0,loading:false,failed:false,
+  async init(id){
+   if(get().loading)return
+   set({loading:true})
+   await queue
+   try{
+    const [datasets,catalog]=await Promise.all([api.datasets(),api.catalog()])
+    const dataset=datasets.find(d=>d.id===(id??localStorage.datasetId))?.id??datasets[0]?.id??''
+    const list:ImageSummary[]=[]
+    if(dataset)while(true){
+     const page=await api.images(dataset,list.length)
+     list.push(...page.items)
+     if(list.length>=page.total||!page.items.length)break
+    }
+    set({dataset,datasets,catalog,list,filters:empty,image:undefined,selected:undefined,past:[],future:[],loading:false})
+    localStorage.datasetId=dataset
+    const first=list.find(i=>i.id===localStorage.imageId)??list[0]
+    if(first)await get().open(first.id)
+   }catch(e){set({error:String(e),loading:false})}
+  },
+  async open(id){
+   if(get().loading)return
+   set({loading:true})
+   await queue
+   try{
+    const image=await api.image(id)
+    aliases.clear()
+    localStorage.imageId=id
+    update(image)
+    set({selected:undefined,past:[],future:[],view:fit(get().size,image),failed:false})
+   }catch(e){set({error:String(e)})}finally{set({loading:false})}
+  },
+  step(d){
+   const list=filtered(get()),index=list.findIndex(i=>i.id===get().image?.id)
+   const next=list[index<0?(d>0?0:list.length-1):index+d]
+   if(next)void get().open(next.id)
+  },
+  fit(){const {image,size}=get();if(image)set({view:fit(size,image)})},
+  edit:c=>enqueue(c),undo:()=>enqueue(undefined,'past'),redo:()=>enqueue(undefined,'future'),
+  remove(){
+   const s=get()
+   if(tooth(s)||lesion(s))enqueue({entity:tooth(s)?'teeth':'lesions',id:s.selected})
+  },
+  quick(lesion_type,status){
+   const t=tooth(get())
+   if(t)enqueue({entity:'lesions',finding:true,data:{tooth_instance_id:t.id,lesion_type,status,granularity:'tooth_level_only'}})
+  }
+ }
+})
+export const setStudio=useStudioStore.setState
