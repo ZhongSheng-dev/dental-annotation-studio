@@ -1,0 +1,62 @@
+# Codex orchestration artifacts
+.codex-tasks/
+
+# Python virtual environments and caches
+.venv/
+venv/
+backend/.venv/
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Frontend dependencies and builds
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/
+*.tsbuildinfo
+
+# Runtime data, SQLite databases, masks, caches, and exports
+data/
+datasets/
+exports/
+runs/
+cache/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.npy
+*.npz
+
+# Model weights
+weight/
+weights/
+*.pt
+*.pth
+*.onnx
+*.safetensors
+*.ckpt
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets.*
+
+# OS and IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
