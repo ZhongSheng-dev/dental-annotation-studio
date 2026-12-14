@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { AlertCircle, X } from 'lucide-react'
 import { TopToolbar } from './components/TopToolbar'
-import { ImageSidebar } from './components/ImageSidebar'
+
 import { DualCanvasWorkspace } from './components/DualCanvasWorkspace'
 import { BottomInspector } from './components/BottomInspector'
 import { ImportModal } from './components/ImportModal'
@@ -16,6 +16,7 @@ export default function App() {
     function key(e: KeyboardEvent) {
       const s = useStudio.getState()
       if (
+        document.querySelector('dialog[open]') ||
         s.modal ||
         s.loading ||
         (e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable]')
@@ -64,7 +65,7 @@ export default function App() {
     <div className="h-[100dvh] w-full overflow-hidden flex flex-col bg-surface-well text-ink-primary">
       <TopToolbar />
       <main className="flex flex-1 min-h-0 overflow-hidden">
-        <ImageSidebar />
+
         <DualCanvasWorkspace />
       </main>
       <BottomInspector />
@@ -72,7 +73,7 @@ export default function App() {
       {error && (
         <div
           role="alert"
-          className="fixed top-14 right-4 z-30 flex items-center gap-2.5 max-w-md rounded-lg border border-clinical-caries/40 bg-surface-elevated px-3.5 py-2.5 text-[12.5px] text-ink-primary shadow-overlay"
+          className="fixed top-14 right-4 z-30 flex items-center gap-2.5 max-w-md rounded-lg border border-clinical-caries/40 bg-surface-elevated px-3.5 py-2.5 text-[13px] text-ink-primary shadow-overlay"
         >
           <AlertCircle className="w-4 h-4 shrink-0 text-clinical-caries" />
           <span className="flex-1 break-words">{error}</span>

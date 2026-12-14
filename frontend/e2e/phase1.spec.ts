@@ -16,16 +16,21 @@ test('live dental annotations, responsive viewports, and reload persistence', as
 
   // 1. Import 5 real intraoral images from D:\SegmentAnyTooth\examples
   await by('open-import-modal').click()
-  await by('import-folder-path').fill('D:\\SegmentAnyTooth\\examples')
+  const browse = () => by('browse').click()
+  const close = () => page.getByTitle('關閉').click()
+  await page.getByText('使用 SegmentAnyTooth 範例路徑').click()
+  await expect(by('import-folder-path')).toHaveValue('D:\\SegmentAnyTooth\\examples')
   await by('import-dataset-name').fill(name)
   await by('submit-folder-import').click()
   await expect(page.getByRole('dialog')).toContainText('已匯入', { timeout: 60000 })
   await page.getByTitle('關閉').click()
 
   await expect(by('dataset-select').locator('option:checked')).toHaveText(name)
+  await browse()
   await expect(by('image-list-item')).toHaveCount(5)
   await expect(by('image-list-item').first()).toHaveAttribute('aria-pressed', 'true')
 
+  await close()
   const pane = by('canvas-original')
   const overlayPane = by('canvas-overlay')
   await expect(pane).toHaveAttribute('data-ready', 'true')
@@ -36,6 +41,15 @@ test('live dental annotations, responsive viewports, and reload persistence', as
   const initialZoom = await by('zoom-level').innerText()
   await by('zoom-in-btn').click()
   await expect(by('zoom-level')).not.toHaveText(initialZoom)
+  const scale = await pane.getAttribute('data-scale')
+  await expect(overlayPane).toHaveAttribute('data-scale', scale!)
+  await page.keyboard.down('Space')
+  await page.mouse.move(300, 300)
+  await page.mouse.down()
+  await page.mouse.move(330, 320)
+  await page.mouse.up()
+  await page.keyboard.up('Space')
+  await expect(overlayPane).toHaveAttribute('data-x', (await pane.getAttribute('data-x'))!)
   await by('zoom-fit-btn').click()
   await expect(by('zoom-level')).toHaveText(initialZoom)
 
@@ -52,28 +66,33 @@ test('live dental annotations, responsive viewports, and reload persistence', as
     return r.json()
   }
 
-  // 3. Switch image view metadata via Metadata tab, then switch back to Clinical tab
+  // 3. Switch image view metadata in image information
   await by('tab-metadata').click()
   await save(async () => {
     await by('image-view-select').selectOption('front')
   })
-  await by('tab-clinical').click()
+  await close()
 
   // 4. Mark FDI 16 missing (retaining confirmed_fdi=16, geometry_type=none)
+  await by('add-tooth').click()
   await save(() => by('odontogram-tooth-16').click())
+  await by('details').click()
   await save(async () => {
     await by('tooth-presence-select').selectOption('missing')
   })
 
   // 5. Mark FDI 26 not_visible (independent of missing!)
-  await page.getByText('＋ 新增牙位').click()
+  await close()
+  await by('add-tooth').click()
   await save(() => by('odontogram-tooth-26').click())
+  await by('details').click()
   await save(async () => {
     await by('tooth-visibility-select').selectOption('not_visible')
   })
 
   // 6. Draw a manual tooth bbox on original canvas, assign FDI 18
-  await page.getByText('＋ 新增牙位').click()
+  await close()
+  await page.getByLabel('選取標註').selectOption('')
   await by('mode-manual').click()
 
   async function draw(radius: number, dx = 0, dy = 0) {
@@ -87,39 +106,62 @@ test('live dental annotations, responsive viewports, and reload persistence', as
   }
 
   const tooth = await save(() => draw(55))
+  await by('change-fdi').click()
+  await save(() => by('odontogram-tooth-17').click())
+  await by('change-fdi').click()
   await save(() => by('odontogram-tooth-18').click())
   await expect(by('inspector-fdi-name')).toContainText('右上第三大臼齒')
 
   // 7. Quick Caries & Gingivitis findings + Undo/Redo
   await by('mode-quick').click()
-  await save(() => by('quick-caries-positive').click())
-  await save(() => by('quick-gingivitis-negative').click())
-  await expect(by('quick-gingivitis-negative')).toHaveAttribute('aria-pressed', 'true')
+  await save(() => by('quick-caries').selectOption('positive').then(() => undefined))
+  await save(() => by('quick-gingivitis').selectOption('negative').then(() => undefined))
+  await expect(by('quick-gingivitis')).toHaveValue('negative')
 
   await save(() => page.keyboard.press('Control+z'))
-  await expect(by('quick-gingivitis-negative')).toHaveAttribute('aria-pressed', 'false')
+  await expect(by('quick-gingivitis')).toHaveValue('unreviewed')
   await save(() => page.keyboard.press('Control+y'))
-  await expect(by('quick-gingivitis-negative')).toHaveAttribute('aria-pressed', 'true')
+  await expect(by('quick-gingivitis')).toHaveValue('negative')
 
   // 8. Detailed Gingivitis lesion bbox
   await by('mode-lesion').click()
   await by('lesion-type-select').selectOption('gingivitis')
-  await save(() => draw(20, 4, 6))
+  const lesion = await save(() => draw(20, 4, 6))
+  await expect(page.getByLabel('選取標註')).toHaveValue(lesion.id)
+  const stage = (await overlayPane.locator('canvas').first().boundingBox())!
+  const x = stage.x + Number(await overlayPane.getAttribute('data-x')) + lesion.bbox_x2 * Number(await overlayPane.getAttribute('data-scale'))
+  const y = stage.y + Number(await overlayPane.getAttribute('data-y')) + lesion.bbox_y2 * Number(await overlayPane.getAttribute('data-scale'))
+  const resized = await save(async () => {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 14, y + 12, { steps: 6 })
+    await page.mouse.up()
+  })
+  expect(resized.id).toBe(lesion.id)
+  expect(resized.bbox_x2).toBeGreaterThan(lesion.bbox_x2)
+  await by('details').click()
+  await expect(page.getByLabel('標註顆粒度').locator('option[value="whole_tooth"]')).toHaveCount(0)
+  await close()
 
   // 9. Switch to second image and back to verify navigation
-  await by('image-list-item').nth(1).click()
-  await expect(by('image-list-item').nth(1)).toHaveAttribute('aria-pressed', 'true')
-  await expect(pane).toHaveAttribute('data-ready', 'true')
-  await by('image-list-item').nth(0).click()
-  await expect(by('image-list-item').nth(0)).toHaveAttribute('aria-pressed', 'true')
-  await expect(pane).toHaveAttribute('data-ready', 'true')
+  for (const index of [1, 0]) {
+    await browse()
+    const item = by('image-list-item').nth(index)
+    const filename = await item.locator('img').getAttribute('alt')
+    await item.click()
+    await expect(by('browse')).toContainText(filename!)
+    await expect(pane).toHaveAttribute('data-ready', 'true')
+    await browse()
+    await expect(item).toHaveAttribute('aria-pressed', 'true')
+    await close()
+  }
 
   // 10. Reload browser and verify full SQLite persistence
   await page.reload()
   await expect(by('canvas-overlay')).toHaveAttribute('data-ready', 'true')
   await page.getByLabel('選取標註').selectOption(tooth.id)
-  await expect(by('quick-caries-positive')).toHaveAttribute('aria-pressed', 'true')
-  await expect(by('quick-gingivitis-negative')).toHaveAttribute('aria-pressed', 'true')
+  await expect(by('quick-caries')).toHaveValue('positive')
+  await expect(by('quick-gingivitis')).toHaveValue('negative')
 
   const response = await page.request.get('/api/v1/images/' + tooth.image_id)
   const detail: ImageDetail = await response.json()
@@ -146,6 +188,7 @@ test('live dental annotations, responsive viewports, and reload persistence', as
   )
   expect(detail.lesions).toContainEqual(
     expect.objectContaining({
+      bbox_x2: resized.bbox_x2,
       tooth_instance_id: tooth.id,
       lesion_type: 'gingivitis',
       granularity: 'lesion',
@@ -171,9 +214,12 @@ test('live dental annotations, responsive viewports, and reload persistence', as
 
     await expect(by('open-import-modal')).toBeInViewport()
     await expect(by('save-status')).toBeInViewport()
-    await expect(by('odontogram-tooth-16')).toBeInViewport()
-    await expect(by('odontogram-tooth-18')).toBeInViewport()
-    await expect(by('quick-caries-positive')).toBeInViewport()
+    await expect(by('change-fdi')).toBeInViewport()
+    await expect(by('quick-caries')).toBeInViewport()
+    expect(origBox.width).toBeGreaterThanOrEqual(vp.width * .49)
+    expect(origBox.height).toBeGreaterThan(vp.height * .65)
+    expect(await page.locator('header, footer, main, .hud').evaluateAll(nodes =>
+      nodes.every(n => n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight))).toBe(true)
 
     await page.screenshot({ path: info.outputPath(`after-${vp.name}.png`) })
   }

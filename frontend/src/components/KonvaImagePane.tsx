@@ -18,8 +18,8 @@ const LESION_COLORS = {
   other_visible_finding: '#8B74C9',
 }
 
-const ACCENT_TEAL = '#2B9E9B'
-const TOOTH_SKY = '#56A8D8'
+const ACCENT_TEAL = '#76D6C2'
+const TOOTH_SKY = '#CAEEE8'
 
 function shape(b: Box) {
   return {
@@ -42,7 +42,7 @@ function Mark({ row, left }: { row: (Tooth | Lesion) & Box; left: boolean }) {
   const tr = useRef<Konva.Transformer>(null)
 
   const editable =
-    selected && !left && !s.space && (isTooth ? s.mode !== 'lesion' : s.mode !== 'manual')
+    selected && show && !s.space && (isTooth ? s.mode !== 'lesion' : s.mode !== 'manual')
 
   const baseColor = isTooth ? TOOTH_SKY : LESION_COLORS[row.lesion_type]
   const strokeColor = selected ? ACCENT_TEAL : baseColor
@@ -84,20 +84,20 @@ function Mark({ row, left }: { row: (Tooth | Lesion) & Box; left: boolean }) {
   }
 
   // Keep FDI pill clear of the top edge when box starts near y=0
-  const badgeHeightPx = 24
+  const badgeHeightPx = 28
   const badgeWidthPx = 38
   const badgeY = b.y - badgeHeightPx * k >= 2 ? b.y - badgeHeightPx * k - 2 * k : b.y + 2 * k
   const badgeX = Math.min(b.x, Math.max(0, i.width - badgeWidthPx * k))
 
   return (
     <>
-      {(show || selected) && (
+      {show && (
         <Rect
           ref={ref}
           {...b}
           stroke={strokeColor}
           strokeWidth={(selected ? 2.2 : 1.6) * k}
-          opacity={selected ? 1 : s.opacity}
+          opacity={s.opacity}
           fill={selected && !left ? 'rgba(43, 158, 155, 0.10)' : undefined}
           listening={!left && !s.space && !(isTooth && s.mode === 'lesion')}
           draggable={editable}
@@ -121,7 +121,7 @@ function Mark({ row, left }: { row: (Tooth | Lesion) & Box; left: boolean }) {
           <Rect
             width={badgeWidthPx}
             height={badgeHeightPx}
-            cornerRadius={5}
+            cornerRadius={3}
             fill="rgba(11, 15, 23, 0.92)"
             stroke={selected ? ACCENT_TEAL : TOOTH_SKY}
             strokeWidth={1.5}
@@ -132,9 +132,9 @@ function Mark({ row, left }: { row: (Tooth | Lesion) & Box; left: boolean }) {
             height={badgeHeightPx}
             align="center"
             verticalAlign="middle"
-            fontSize={14}
+            fontSize={18}
             fontStyle="bold"
-            fontFamily='"JetBrains Mono", "Cascadia Mono", Consolas, monospace'
+            fontFamily='"Segoe UI", sans-serif'
             fill="#FFFFFF"
           />
         </Group>
@@ -226,40 +226,16 @@ export function KonvaImagePane({
     }
   }
 
-  const filename = i?.relative_path.split('/').pop()
+
 
   return (
     <section
       className="flex flex-col bg-surface-well min-h-0 min-w-0"
       data-testid={left ? 'canvas-original' : 'canvas-overlay'}
+      data-scale={v.scale} data-x={v.x} data-y={v.y}
       data-ready={!!bitmap}
     >
-      {/* Quiet 26px Pane Header */}
-      <div className="h-[26px] shrink-0 flex items-center justify-between px-3 bg-surface-base/80 border-b border-border-whisper select-none">
-        <div className="flex items-center gap-2 min-w-0">
-          <span
-            className={`w-1.5 h-1.5 rounded-full shrink-0 ${left ? 'bg-ink-secondary' : 'bg-accent'}`}
-          />
-          <span className="text-[11.5px] font-semibold text-ink-primary whitespace-nowrap">
-            {left ? '原始影像' : 'FDI 與病灶疊圖'}
-          </span>
-          {left && filename && (
-            <span className="text-[11.5px] text-ink-secondary truncate" title={i?.relative_path}>
-              · {filename}
-            </span>
-          )}
-        </div>
-        <span className="mono-num text-[11px] text-ink-muted whitespace-nowrap">
-          {left
-            ? i
-              ? `${i.width} × ${i.height} px`
-              : 'ORIGINAL'
-            : i
-              ? `牙齒 ${i.teeth.length} · 病灶 ${i.lesions.filter((x) => x.granularity !== 'tooth_level_only').length}`
-              : 'OVERLAY'}
-        </span>
-      </div>
-
+      <div className="caption">{left ? '原始影像' : '標註疊圖'}</div>
       {/* Imaging Viewport Well */}
       <div
         className="surface relative flex-1 min-h-0 overflow-hidden bg-surface-well"
@@ -269,8 +245,8 @@ export function KonvaImagePane({
       >
         {!bitmap && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-ink-secondary">
-            <span className="text-[12.5px]">
-              {i || s.loading ? '載入影像中...' : left ? '請從右上角匯入影像資料集' : '尚未選取影像'}
+            <span className="text-[13px]">
+              {i || s.loading ? '載入影像中...' : left ? '請點選上方「匯入」載入影像' : '尚未選取影像'}
             </span>
           </div>
         )}

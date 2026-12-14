@@ -5,7 +5,7 @@
 @layer base {
   :root {
     color-scheme: dark;
-    accent-color: #2B9E9B;
+    accent-color: #76D6C2;
   }
 
   html,
@@ -14,10 +14,11 @@
     height: 100%;
     margin: 0;
     padding: 0;
-    background-color: #0B0F17;
-    color: #E6ECF5;
-    font-family: "IBM Plex Sans", "Noto Sans TC", "Microsoft JhengHei UI", "Segoe UI", sans-serif;
-    font-size: 13px;
+    background-color: #101416;
+    color: #F2F6F6;
+    @apply font-sans;
+    font-variant-numeric: tabular-nums;
+    font-size: 14px;
     line-height: 1.4;
   }
 
@@ -26,7 +27,7 @@
   }
 
   *:focus-visible {
-    outline: 2px solid #2B9E9B;
+    outline: 2px solid #76D6C2;
     outline-offset: 2px;
   }
 
@@ -49,7 +50,6 @@
 
 @layer components {
   .mono-num {
-    font-family: "JetBrains Mono", "Cascadia Mono", ui-monospace, Consolas, monospace;
     font-variant-numeric: tabular-nums;
   }
 
@@ -58,27 +58,27 @@
   }
 
   .btn-primary {
-    @apply btn-base h-[30px] px-3 text-[13px] bg-accent text-surface-well font-semibold hover:bg-accent-hover;
+    @apply btn-base h-[36px] px-3 text-[14px] bg-accent text-surface-well font-semibold hover:bg-accent-hover;
   }
 
   .btn-secondary {
-    @apply btn-base h-[30px] px-2.5 text-[12.5px] bg-surface-elevated text-ink-primary border border-border-whisper hover:bg-surface-interactive hover:border-border-strong;
+    @apply btn-base h-[36px] px-2.5 text-[13px] bg-surface-elevated text-ink-primary border border-border-whisper hover:bg-surface-interactive hover:border-border-strong;
   }
 
   .btn-ghost {
-    @apply btn-base h-[30px] px-2 text-[12.5px] bg-transparent text-ink-secondary hover:bg-surface-interactive hover:text-ink-primary;
+    @apply btn-base h-[36px] px-2 text-[13px] bg-transparent text-ink-secondary hover:bg-surface-interactive hover:text-ink-primary;
   }
 
   .btn-icon {
-    @apply btn-base h-[30px] w-[30px] p-0 bg-transparent text-ink-secondary hover:bg-surface-interactive hover:text-ink-primary;
+    @apply btn-base h-[36px] w-[36px] p-0 bg-transparent text-ink-secondary hover:bg-surface-interactive hover:text-ink-primary;
   }
 
   .btn-danger-ghost {
-    @apply btn-base h-[30px] px-2 text-[12.5px] bg-transparent text-ink-secondary hover:bg-clinical-cariesSoft hover:text-clinical-caries;
+    @apply btn-base h-[36px] px-2 text-[13px] bg-transparent text-ink-secondary hover:bg-clinical-cariesSoft hover:text-clinical-caries;
   }
 
   .field-control {
-    @apply h-[30px] w-full min-w-0 rounded-[6px] bg-surface-elevated border border-border-whisper px-2 text-[12.5px] text-ink-primary placeholder:text-ink-muted transition-colors duration-150 hover:border-border-strong focus:border-accent-focus;
+    @apply h-[36px] w-full min-w-0 rounded-[6px] bg-surface-elevated border border-border-whisper px-2 text-[13px] text-ink-primary placeholder:text-ink-muted transition-colors duration-150 hover:border-border-strong focus:border-accent-focus;
   }
 
   .field-select {
@@ -90,7 +90,7 @@
   }
 
   .segmented-item {
-    @apply inline-flex items-center justify-center gap-1.5 h-[26px] rounded-[4px] px-2.5 text-[12.5px] font-medium text-ink-secondary whitespace-nowrap transition-colors duration-150 hover:text-ink-primary cursor-pointer;
+    @apply inline-flex items-center justify-center gap-1.5 h-[34px] rounded-[4px] px-2.5 text-[13px] font-medium text-ink-secondary whitespace-nowrap transition-colors duration-150 hover:text-ink-primary cursor-pointer;
   }
 
   .segmented-item-active {
@@ -109,4 +109,76 @@
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
+}
+
+.mast, .hud, .dock {
+  display: grid;
+  align-items: center;
+  padding-inline: clamp(16px, 1.5vw, 32px);
+  flex: none;
+}
+.mast, .dock { @apply bg-surface-base; }
+.mast, .hud { grid-template-columns: 1fr auto 1fr; }
+.mast { height: 66px; @apply border-b border-border-whisper; }
+h1, h2 { font-size: 16px; font-weight: 650; }
+h1 { font-size: 18px; letter-spacing: .02em; white-space: nowrap; }
+.dataset { width: clamp(130px, 12vw, 240px); background: transparent; @apply text-ink-secondary; }
+option { @apply bg-surface-elevated text-ink-primary; }
+button svg, .save svg { width: 18px; height: 18px; flex: none; }
+.tools, .save, .tools button, .browse { display: flex; align-items: center; gap: 8px; }
+.save, .caption, .identity span, .navigator, .hud, .dock p { @apply text-ink-secondary; font-size: 13px; }
+.tools { padding: 4px; border-radius: 9px; gap: 2px; @apply bg-surface-well; }
+.tools button { padding: 0 18px; height: 36px; @apply text-ink-secondary; }
+.tools button, .arch button, .browse {
+  border-radius: 6px;
+  transition: background-color 160ms, color 160ms;
+}
+.tools button:hover, .arch button:hover, .browse:hover { @apply bg-surface-interactive text-ink-primary; }
+.tools [aria-pressed=true], .arch [aria-pressed=true] { @apply bg-accent text-surface-well font-semibold; }
+.caption { padding: 18px 2.5% 0; font-size: 14px; font-weight: 600; }
+.hud { order: 1; height: 56px; padding-bottom: 8px; }
+.hud .btn-icon { height: 34px; width: 34px; }
+.dock {
+  height: clamp(118px, 14vh, 148px);
+  grid-template-columns: minmax(250px, 1.25fr) minmax(150px, .8fr) minmax(230px, 1.25fr) minmax(300px, 1.7fr) auto;
+  gap: clamp(20px, 2.6vw, 58px);
+  @apply border-t border-border-whisper;
+}
+.dock > * { min-width: 0; }
+.navigator {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  gap: 6px;
+  padding-right: 16px;
+  @apply border-r border-border-whisper;
+}
+.browse { justify-content: center; padding: 0 6px; white-space: nowrap; font-size: 14px; @apply text-ink-primary; }
+.identity { display: grid; justify-items: start; gap: 4px; }
+.identity button { font-size: 13px; padding-block: 3px; }
+.identity button:hover { text-decoration: underline; }
+.dock select { border-color: transparent; font-size: 14px; }
+.dock select:hover { @apply border-accent-focus; }
+dialog {
+  max-height: 92dvh;
+  padding: 0;
+  margin: auto;
+  border-radius: 12px;
+  @apply bg-surface-base text-ink-primary shadow-overlay border border-border-strong;
+}
+dialog::backdrop { background: rgba(9,14,16,.65); }
+.sheet { padding: 24px; }
+.arch { display: flex; justify-content: center; position: relative; padding-block: 5px; }
+.arch:first-of-type { border-bottom: 1px solid #445055; }
+.arch::after { content: ''; width: 1px; position: absolute; inset: 0 auto 0 50%; background: #445055; }
+.arch + .arch { border-top: 1px solid #445055; }
+.arch button { width: 44px; height: 44px; font-size: 16px; }
+.arch [data-state=已標記] { text-decoration: underline #76D6C2 2px; text-underline-offset: 6px; }
+.arch [data-state=缺牙] { text-decoration: line-through; @apply text-clinical-caries; }
+.arch [data-state=不可見] { outline: 1px dashed #9FADB2; outline-offset: -5px; }
+.arch [data-state=重複] { @apply text-clinical-gingivitis; }
+.arch button[aria-pressed=true] { @apply text-surface-well; }
+@media (max-width: 1250px) {
+  .tools button { padding-inline: 10px; }
+  .mast h1, .hud .text-ink-muted { display: none; }
+  .dock { gap: 12px; grid-template-columns: 220px 140px 1fr 1.4fr auto; }
 }

@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import {
   AlertTriangle,
-  Images,
-  PanelLeftClose,
-  PanelLeftOpen,
+
+
+
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -62,17 +62,10 @@ export function Options({ values }: { values: readonly string[] }) {
   )
 }
 
-function statusPillClass(status: string) {
-  if (status === 'verified') return 'bg-clinical-verifiedSoft text-clinical-verified'
-  if (status === 'reviewed') return 'bg-accent-soft text-accent'
-  if (status === 'needs_review') return 'bg-clinical-gingivitisSoft text-clinical-gingivitis'
-  return 'bg-surface-elevated text-ink-secondary'
-}
-
-export function ImageSidebar() {
+export function ImageSidebar({ close }: { close: () => void }) {
   const s = useStudio()
   const list = filtered(s)
-  const [collapsed, setCollapsed] = useState(false)
+
   const [showFilters, setShowFilters] = useState(false)
 
   const activeFilterCount = [s.filters.view, s.filters.split, s.filters.status].filter(Boolean).length
@@ -83,51 +76,9 @@ export function ImageSidebar() {
   const resetFilters = () =>
     setStudio({ filters: { search: '', view: '', split: '', status: '' } })
 
-  if (collapsed) {
-    return (
-      <aside className="w-10 shrink-0 bg-surface-base border-r border-border-whisper flex flex-col items-center py-2.5 gap-3">
-        <button
-          type="button"
-          data-testid="sidebar-toggle"
-          className="btn-icon"
-          title="展開影像清單"
-          aria-label="展開影像清單"
-          onClick={() => setCollapsed(false)}
-        >
-          <PanelLeftOpen className="w-4 h-4" />
-        </button>
-        <div className="mono-num text-[11px] text-ink-secondary [writing-mode:vertical-rl]">
-          {list.length}/{s.list.length}
-        </div>
-      </aside>
-    )
-  }
-
   return (
-    <aside className="w-[232px] xl:w-[248px] shrink-0 bg-surface-base border-r border-border-whisper flex flex-col min-h-0">
-      {/* Rail Header */}
-      <div className="h-9 shrink-0 flex items-center justify-between px-3 border-b border-border-whisper">
-        <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink-primary">
-          <Images className="w-3.5 h-3.5 text-ink-secondary" />
-          <span>影像清單</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="mono-num text-[11.5px] text-ink-secondary">
-            {list.length}/{s.list.length}
-          </span>
-          <button
-            type="button"
-            data-testid="sidebar-toggle"
-            className="btn-icon h-6 w-6"
-            title="收合影像清單"
-            aria-label="收合影像清單"
-            onClick={() => setCollapsed(true)}
-          >
-            <PanelLeftClose className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
-
+    <aside className="flex flex-col max-h-[68dvh]">
+      <p className="text-ink-secondary">{list.length} 張符合條件　已審閱或確認 {s.list.filter(i => ['reviewed','verified'].includes(i.annotation_status)).length} / {s.list.length}</p>
       {/* Search + Collapsible Filters */}
       <div className="p-2.5 space-y-2 border-b border-border-whisper shrink-0">
         <div className="flex items-center gap-1.5">
@@ -163,7 +114,7 @@ export function ImageSidebar() {
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             {activeFilterCount > 0 && (
-              <span className="mono-num text-[10.5px] font-semibold">{activeFilterCount}</span>
+              <span className="mono-num text-[13px] font-semibold">{activeFilterCount}</span>
             )}
           </button>
         </div>
@@ -178,13 +129,13 @@ export function ImageSidebar() {
                   ['status', '狀態', stages],
                 ] as const
               ).map(([key, label, opts]) => (
-                <label key={key} className="flex flex-col gap-1 text-[11px] text-ink-secondary">
+                <label key={key} className="flex flex-col gap-1 text-[13px] text-ink-secondary">
                   <span>{label}</span>
                   <select
                     aria-label={`篩選${label}`}
                     value={s.filters[key]}
                     onChange={(e) => updateFilter(key, e.target.value)}
-                    className="field-select h-7 text-[11.5px] px-1.5 pr-4"
+                    className="field-select h-7 text-[13px] px-1.5 pr-4"
                   >
                     <option value="">全部</option>
                     <Options values={opts} />
@@ -196,7 +147,7 @@ export function ImageSidebar() {
               <button
                 type="button"
                 onClick={resetFilters}
-                className="btn-ghost h-6 w-full text-[11.5px] text-ink-secondary"
+                className="btn-ghost h-6 w-full text-[13px] text-ink-secondary"
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>重設篩選條件</span>
@@ -218,7 +169,7 @@ export function ImageSidebar() {
               title={i.relative_path}
               data-testid="image-list-item"
               aria-pressed={active}
-              onClick={() => s.open(i.id)}
+              onClick={() => { if (!active) void s.open(i.id); close() }}
               className={`relative w-full flex items-center gap-2.5 p-2 rounded-[6px] text-left transition-colors duration-150 ${
                 active
                   ? 'bg-accent-soft text-ink-primary'
@@ -232,25 +183,19 @@ export function ImageSidebar() {
                 loading="lazy"
                 alt={filename}
                 src={`${root}/images/${i.id}/thumbnail`}
-                className="w-[56px] h-[42px] shrink-0 rounded-[4px] object-contain bg-surface-well border border-border-whisper"
+                className="w-[110px] h-[76px] shrink-0 rounded-[4px] object-contain bg-surface-well border border-border-whisper"
               />
               <div className="min-w-0 flex-1 space-y-1">
-                <div className="text-[12.5px] font-medium text-ink-primary truncate">{filename}</div>
-                <div className="text-[11px] text-ink-secondary truncate">
+                <div className="text-[13px] font-medium text-ink-primary truncate">{filename}</div>
+                <div className="text-[13px] text-ink-secondary truncate">
                   {names[i.view] ?? i.view} · {names[i.dataset_split] ?? i.dataset_split}
                 </div>
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <span
-                    className={`inline-flex items-center h-[18px] px-1.5 rounded-full text-[10.5px] font-medium ${statusPillClass(
-                      i.annotation_status,
-                    )}`}
-                  >
-                    {names[i.annotation_status] ?? i.annotation_status}
-                  </span>
+                  <span>{names[i.annotation_status]}</span>
                   {i.duplicate_fdis.length > 0 && (
                     <span
                       title={`重複 FDI：${i.duplicate_fdis.join(', ')}`}
-                      className="inline-flex items-center gap-0.5 text-[10.5px] mono-num text-clinical-gingivitis"
+                      className="inline-flex items-center gap-0.5 text-[13px] mono-num text-clinical-gingivitis"
                     >
                       <AlertTriangle className="w-3 h-3 shrink-0" />
                       <span>{i.duplicate_fdis.join(',')}</span>
@@ -264,11 +209,11 @@ export function ImageSidebar() {
 
         {!list.length && (
           <div className="px-3 py-8 text-center space-y-2">
-            <p className="text-[12px] text-ink-secondary">
+            <p className="text-[13px] text-ink-secondary">
               {s.loading ? '載入影像中...' : s.list.length ? '沒有符合篩選條件的影像' : '尚未匯入影像資料集'}
             </p>
             {s.list.length > 0 && (
-              <button type="button" className="btn-secondary h-7 text-[11.5px]" onClick={resetFilters}>
+              <button type="button" className="btn-secondary h-7 text-[13px]" onClick={resetFilters}>
                 清除篩選
               </button>
             )}

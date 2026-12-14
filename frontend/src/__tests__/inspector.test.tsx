@@ -4,6 +4,9 @@ import {BottomInspector} from '../components/BottomInspector'
 import {setStudio,useStudioStore} from '../store/useStudioStore'
 import type {ImageDetail,Lesion} from '../types/studio'
 import {api} from '../api/client'
+// jsdom lacks the native dialog methods used by Sheet.
+HTMLDialogElement.prototype.showModal ??= function(){ this.open=true }
+HTMLDialogElement.prototype.close ??= function(){ this.open=false }
 const image={id:'i',view:'front',dataset_split:'train',annotation_status:'draft',teeth:[{
  id:'t',confirmed_fdi:18,geometry_type:'bbox',mapping_status:'mapped',presence_status:'present',visibility_status:'visible',
  fdi_zh_tw:'右上第三大臼齒',fdi_en:'Upper right third molar',findings:{},bbox_x1:2,bbox_y1:4,bbox_x2:9,bbox_y2:12
@@ -13,6 +16,11 @@ test('geometry-free FDI creation',()=>{
  const edit=vi.fn()
  setStudio({image,edit})
  render(<BottomInspector/>)
+ fireEvent.click(screen.getByTestId('add-tooth'))
+ expect(screen.queryByTestId('odontogram-tooth-51')).toBeNull()
+ fireEvent.click(screen.getByText('乳牙'))
+ expect(screen.getByTestId('odontogram-tooth-51')).toBeTruthy()
+ fireEvent.click(screen.getByText('恆牙'))
  fireEvent.click(screen.getByTestId('odontogram-tooth-16'))
  expect(edit).toHaveBeenCalledWith({entity:'teeth',data:{confirmed_fdi:16,mapping_status:'mapped'}})
 })
@@ -21,7 +29,10 @@ test('shows bilingual name and keeps tooth-level findings separate from boxes',(
  setStudio({image,edit,quick,selected:'t'})
  render(<BottomInspector/>)
  expect(screen.getByTestId('inspector-fdi-name').textContent).toContain('右上第三大臼齒')
- fireEvent.click(screen.getByTestId('quick-caries-positive'))
+ expect(screen.getByTestId('inspector-fdi-name').textContent).toContain('Upper right third molar')
+ fireEvent.change(screen.getByTestId('quick-caries'),{target:{value:'positive'}})
+ expect(edit).not.toHaveBeenCalled()
+ fireEvent.click(screen.getByTestId('details'))
  expect(quick).toHaveBeenCalledWith('caries','positive')
  fireEvent.click(screen.getByText(/使用牙齒框/))
  expect(edit).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({granularity:'whole_tooth',bbox_x1:2,lesion_type:'caries'})}))
