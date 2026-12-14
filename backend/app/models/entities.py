@@ -1,0 +1,214 @@
+from datetime import datetime, timezone
+from sqlalchemy import (JSON, Boolean, CheckConstraint, Column, Float, ForeignKey,
+                        Integer, String, UniqueConstraint)
+from .base import Base
+from ..core.fdi_catalog import FDI_CATALOG
+
+
+def ref(table, optional=False):
+    return Column(String, ForeignKey(table + ".id"), nullable=optional)
+
+
+def required(kind=String, default=None):
+    return Column(kind, nullable=False, default=default)
+
+
+def schema_version():
+    return Column(String, nullable=False, default="1.0.0", server_default="1.0.0")
+
+
+class Versioned:
+    version = required(Integer, 1)
+    deleted = required(Boolean, False)
+
+
+class Box:
+    bbox_x1 = Column(Float)
+    bbox_y1 = Column(Float)
+    bbox_x2 = Column(Float)
+    bbox_y2 = Column(Float)
+
+
+class SchemaMetadata(Base):
+    __tablename__ = "schema_metadata"
+    annotation_schema_version = schema_version()
+
+
+class Dataset(Base):
+    __tablename__ = "datasets"
+    name = required()
+    source_version = Column(String)
+    license = Column(String)
+    import_report_json = required(JSON, dict)
+
+
+class Subject(Base):
+    __tablename__ = "subjects"
+    external_subject_key = Column(String, unique=True)
+    assigned_split = Column(String)
+
+
+class SubjectToothStatus(Base):
+    __tablename__ = "subject_tooth_status"
+    subject_id = ref("subjects")
+    fdi = required(Integer)
+    presence_status = required()
+    __table_args__ = (UniqueConstraint("subject_id", "fdi"),)
+
+
+class Image(Versioned, Base):
+    __tablename__ = "images"
+    dataset_id = ref("datasets")
+    subject_id = ref("subjects", True)
+    relative_path = required()
+    media_path = required()
+    thumbnail_path = required()
+    width = required(Integer)
+    height = required(Integer)
+    sha256 = required()
+    dhash = required()
+    view = required(String, "unknown")
+    dataset_split = required(String, "unassigned")
+    annotation_status = required(String, "draft")
+    annotation_schema_version = schema_version()
+    annotation_version = required(Integer, 0)
+    exif_coord_confirmed = required(Boolean, True)
+    exif_orientation = required(Integer, 1)
+
+
+class ImportedAnnotation(Base):
+    __tablename__ = "imported_annotations"
+    image_id = ref("images")
+    source_format = required()
+    original_class_id = Column(String)
+    original_class_name = Column(String)
+    original_annotation_json = required(JSON)
+    original_granularity = required()
+    normalized_class = Column(String)
+    normalized_annotation_json = Column(JSON)
+    source_dataset = required()
+    source_version = Column(String)
+    coord_space_uncertain = required(Boolean, False)
+
+
+class InferenceRun(Base):
+    __tablename__ = "inference_runs"
+    image_id = ref("images")
+    model_version = required()
+    status = required()
+    parameters_json = Column(JSON)
+
+
+class ToothPrediction(Box, Base):
+    __tablename__ = "tooth_predictions"
+    inference_run_id = ref("inference_runs")
+    predicted_fdi = Column(Integer)
+    confidence = Column(Float)
+    mask_path = Column(String)
+
+
+class ToothInstance(Versioned, Box, Base):
+    __tablename__ = "tooth_instances"
+    image_id = ref("images")
+    prediction_id = ref("tooth_predictions", True)
+    source_type = required(String, "manual")
+    confirmed_fdi = Column(Integer)
+    mapping_status = required(String, "unknown")
+    presence_status = required(String, "unknown")
+    visibility_status = required(String, "unknown")
+    geometry_type = required(String, "none")
+    mask_path = Column(String)
+    notes = Column(String)
+    __table_args__ = (
+        CheckConstraint("(mapping_status='mapped' AND confirmed_fdi IS NOT NULL AND "
+                        f"confirmed_fdi IN {tuple(FDI_CATALOG)}) OR "
+                        "(mapping_status IN ('unknown','unmapped') AND confirmed_fdi IS NULL)"),
+        CheckConstraint("presence_status IN ('present','missing','unknown')"),
+        CheckConstraint("visibility_status IN ('visible','partially_visible','not_visible','unknown')"),
+        CheckConstraint("geometry_type IN ('none','bbox','mask') AND "
+                        "(source_type!='manual' OR geometry_type!='mask')"),
+        CheckConstraint("geometry_type!='bbox' OR (bbox_x1 IS NOT NULL AND bbox_y1 IS NOT NULL "
+                        "AND bbox_x2 IS NOT NULL AND bbox_y2 IS NOT NULL AND bbox_x1>=0 "
+                        "AND bbox_y1>=0 AND bbox_x2>bbox_x1 AND bbox_y2>bbox_y1)"),
+    )
+
+
+class Lesion(Versioned, Box, Base):
+    __tablename__ = "lesions"
+    image_id = ref("images")
+    tooth_instance_id = ref("tooth_instances", True)
+    lesion_type = required()
+    granularity = required()
+    status = required()
+    notes = Column(String)
+    reviewer_id = Column(String)
+    __table_args__ = (
+        CheckConstraint("lesion_type IN ('caries','gingivitis','other_visible_finding')"),
+        CheckConstraint("granularity IN ('lesion','whole_tooth','gingival_region','tooth_level_only')"),
+        CheckConstraint("status IN ('positive','negative','uncertain','unobservable','unreviewed')"),
+        CheckConstraint("lesion_type!='gingivitis' OR granularity!='whole_tooth'"),
+    )
+
+
+class LesionToothRelation(Base):
+    __tablename__ = "lesion_tooth_relations"
+    lesion_id = ref("lesions")
+    tooth_instance_id = ref("tooth_instances")
+    __table_args__ = (UniqueConstraint("lesion_id", "tooth_instance_id"),)
+
+
+class ReviewSession(Base):
+    __tablename__ = "review_sessions"
+    image_id = ref("images")
+    reviewer_id = required()
+
+
+class Annotation(Versioned, Base):
+    __tablename__ = "annotations"
+    image_id = ref("images")
+    review_session_id = ref("review_sessions", True)
+    payload_json = required(JSON)
+
+
+class ImageClassReview(Base):
+    __tablename__ = "image_class_reviews"
+    image_id = ref("images")
+    class_name = required()
+    status = required()
+    reviewer_id = Column(String)
+
+
+class AnnotationReview(Base):
+    __tablename__ = "annotation_reviews"
+    annotation_id = ref("annotations")
+    reviewer_id = required()
+    status = required()
+
+
+class PublishedRevision(Base):
+    __tablename__ = "published_revisions"
+    image_id = ref("images")
+    version = required(Integer)
+    snapshot_json = required(JSON)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+    image_id = ref("images")
+    entity_type = required()
+    entity_id = required()
+    action = required()
+    before_json = Column(JSON)
+    after_json = Column(JSON)
+    reviewer_id = Column(String)
+    version_before = Column(Integer)
+    version_after = required(Integer)
+    created_at = required(String, lambda: datetime.now(timezone.utc).isoformat())
+
+
+class ExportJob(Base):
+    __tablename__ = "export_jobs"
+    dataset_id = ref("datasets")
+    status = required()
+    options_json = Column(JSON)
+    output_path = Column(String)
