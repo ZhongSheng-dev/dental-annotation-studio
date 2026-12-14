@@ -1,80 +1,90 @@
 # AI-Assisted Dental Annotation Studio
 
-Phase 1 is a local-first Windows 11 workspace for manually annotating dental images for research. **It is not a clinical diagnostic system.** Phase 1 runs without a GPU or pretrained weights.
+A local-first Windows 11 desktop web workstation for annotating intraoral dental photographs, confirming FDI tooth numbering, and recording visible caries and gingivitis findings for preoperative oral risk screening research.
 
-## What works in Phase 1
+> **Research Tool Disclaimer:** This software is a research dataset curation and annotation tool. It is **not** a clinical diagnostic system.
 
-- Import a local image folder as a dataset and browse its images.
-- Compare the original image and annotation overlay with synchronized zoom and pan.
-- Use the FDI tooth chart to record tooth presence, mark missing teeth and assign tooth numbers to manually drawn boxes.
-- Record tooth-level findings and draw lesion boxes for visible findings such as caries and gingivitis.
-- Undo and redo edits. The FastAPI backend autosaves annotations to local SQLite storage and applies migrations on startup.
+## Interface Preview
 
-## Windows setup and launch
+Sample intraoral photographs shown below are de-identified images from public research datasets.
 
-Verified environment on Windows 11 includes Python 3.11.17, uv 0.12.23, Node.js 24.20.0 and npm 11.19.0. The setup script uses the Python launcher (py -3.11) and pip. It also accepts an existing virtual environment in .venv or backend\.venv, in that order. uv is optional.
+### Full HD Workstation View (1920×1080)
 
-From PowerShell, install the frontend dependencies on a fresh checkout before running setup. Setup checks for Vite and installs Python dependencies only when creating a new environment.
+![AI-Assisted Dental Annotation Studio 1920x1080](docs/images/studio-preview-1920x1080.png)
 
-~~~powershell
-Set-Location D:\Human-in-the-loop
+### Compact Laptop View (1366×768)
+
+![AI-Assisted Dental Annotation Studio 1366x768](docs/images/studio-preview-1366x768.png)
+
+## Implemented in Phase 1
+
+- **Local-First Architecture:** FastAPI + SQLAlchemy 2.x + Alembic + SQLite (WAL mode and foreign keys enabled), bound strictly to `127.0.0.1`.
+- **Dataset Ingestion & Integrity:** Import local folders or ZIP archives (with Zip Slip path-traversal and size-limit protection), EXIF orientation normalization with coordinate safety checks, SHA-256 and perceptual dHash duplicate detection, raw annotation preservation (YOLO Det/Seg, COCO JSON, PNG masks), and read-only preservation of source files.
+- **Decoupled FDI & Clinical Status Model:** Full 52-tooth bilingual catalog (32 permanent FDI 11–48 and 20 deciduous FDI 51–85) with patient anatomical right/left orientation. `confirmed_fdi`, `mapping_status`, `presence_status`, `visibility_status`, and `geometry_type` are stored independently (for example, a confirmed missing FDI 16 retains `confirmed_fdi=16` with `presence_status=missing` and `geometry_type=none`; single-view `not_visible` never auto-implies `missing`).
+- **Progressive-Disclosure Dual-Canvas Studio:** React + TypeScript + Vite + Tailwind CSS + `react-konva` workspace with synchronized side-by-side Original Image and Annotation Overlay panes, original-pixel coordinate invariance, quick tooth-level caries/gingivitis findings, detailed lesion bounding boxes, native `<dialog>` sheets for the 52-tooth FDI odontogram, image browser, layers, and tooth status, keyboard shortcuts, Undo/Redo, optimistic concurrency control, audit logs, and automatic SQLite persistence across reloads.
+
+## Windows Setup and Launch
+
+Tested on Windows 11 with Python 3.11, Node.js 24, and npm 11.
+
+```powershell
+# 1. Install frontend packages and prepare the Python 3.11 virtual environment
 npm.cmd --prefix frontend ci
 .\scripts\setup_windows.ps1
-~~~
 
-For normal startup, run the launcher from the repository root. It repeats the setup check, starts both services in separate windows and opens [the studio](http://127.0.0.1:5173) once the proxied health check passes.
-
-~~~powershell
+# 2. Launch both localhost services (127.0.0.1:8000 API and 127.0.0.1:5173 UI)
 .\scripts\start_studio.bat
-~~~
+```
 
-To start manually, run each line in a separate PowerShell window from the repository root, then open the studio link above.
+Or launch each service in a separate PowerShell window and open `http://127.0.0.1:5173`:
 
-~~~powershell
+```powershell
 .\scripts\start_backend.ps1
 .\scripts\start_frontend.ps1
-~~~
+```
 
-Vite listens on 127.0.0.1:5173 and forwards /api requests to FastAPI on 127.0.0.1:8000. Check [API health](http://127.0.0.1:8000/api/v1/health) directly if startup stalls. Press Ctrl+C in each service window to stop it.
+## Running Tests
 
-## Tests
+```powershell
+# Backend Pytest (45 tests)
+.\backend\.venv\Scripts\python.exe -m pytest backend\tests
 
-Run Pytest and Vitest from the repository root after setup.
-
-~~~powershell
-$python = if (Test-Path .\.venv\Scripts\python.exe) { '.\.venv\Scripts\python.exe' } else { '.\backend\.venv\Scripts\python.exe' }
-& $python -m pytest backend\tests
+# Frontend TypeScript check, Vitest (10 tests), and production build
+npm.cmd --prefix frontend run typecheck
 npm.cmd --prefix frontend test
-~~~
+npm.cmd --prefix frontend run build
+```
 
-The Playwright E2E test imports images from D:\SegmentAnyTooth\examples and writes annotations. Stop the normal backend first. In a dedicated PowerShell window at the repository root, start the API with separate test storage.
+For live Playwright end-to-end verification (with an isolated `DATA_DIR`):
 
-~~~powershell
+```powershell
 $env:DATA_DIR = 'data\e2e'
 .\scripts\start_backend.ps1
-~~~
-
-From a second window at the repository root, run the following commands. Playwright starts or reuses Vite. The Chromium installation is needed only once per browser version.
-
-~~~powershell
+# In a second terminal:
 Set-Location frontend
 npx.cmd playwright install chromium
 npm.cmd run test:e2e
-~~~
+```
 
-## Local data and Git hygiene
+## Roadmap
 
-Keep both services bound to 127.0.0.1 and avoid exposing them to the network. The default data directory is data\ at the repository root. Git ignores runtime data, datasets, SQLite databases, caches, exports, model weights and local .env files. Keep research images and masks in ignored storage and check git status before staging changes.
+| Phase | Scope |
+| :--- | :--- |
+| Phase 1 (Completed) | Local-first backend, 18-table SQLite schema & Alembic migrations, dataset import & deduplication, dual-canvas workstation, decoupled FDI & manual/lesion annotations, Pytest + Vitest + Playwright E2E |
+| Phase 2 | Standalone SegmentAnyTooth inference adapter (Real GPU/CPU fallback + explicit Mock Mode), per-instance tooth mask overlay, mask hit testing, duplicate FDI review, batch pre-annotation |
+| Phase 3 | Spatial lesion-to-tooth matching, multi-tooth gingivitis relations, blind dual-reviewer workflow, disagreement adjudication, five-view subject inspection |
+| Phase 4 | YOLO11 detection dataset exports (caries/gingivitis/combined), whole-image eligibility filtering, independent reverse-read OpenCV export verifier, tooth-level JSON/CSV & FDI mask PNG, data leakage guard |
+| Phase 5 | Performance tuning, complete 12-item QA suite, full API & database documentation, Windows deployment polish |
 
-## Planned work
+## Design & Architecture Documents
 
-| Phase | Goal |
-| --- | --- |
-| 2 | Add local SegmentAnyTooth inference for FDI predictions and masks, targeting an RTX 4060 Laptop GPU with 8 GB VRAM. |
-| 3 | Let annotators select teeth by mask and review suggested tooth links for lesion boxes. |
-| 4 | Add independent dual review and resolve disagreements before accepting ground truth. |
-| 5 | Export YOLO11 detection datasets, tooth-level JSON/CSV and FDI masks. |
+- [DESIGN.md](DESIGN.md) — Progressive-disclosure clinical design system
+- [UI_REDESIGN_PLAN.md](UI_REDESIGN_PLAN.md) — UI/UX simplification rationale and responsive targets
 
-## SegmentAnyTooth licensing
+## Data Privacy & Git Hygiene
 
-SegmentAnyTooth code is MIT-licensed. Its pretrained weights have a separate **Non-Commercial Use License**. Commercial use requires explicit permission. Reference D:\SegmentAnyTooth\weight read-only and keep the weights outside this repository. See LICENSE and SegmentAnyTooth_license_agreement.pdf in D:\SegmentAnyTooth for the respective terms.
+Runtime databases (`data/`, `*.db`), imported media, mask caches, exported datasets, model weights (`*.pt`), `.venv/`, `node_modules/`, and `.env` secrets are excluded via `.gitignore`. Only source code, tests, documentation, and de-identified UI preview screenshots are tracked.
+
+## Third-Party Model Notice
+
+Planned Phase 2 integration references [SegmentAnyTooth](https://github.com/thangngoc89/SegmentAnyTooth) as an external read-only dependency. SegmentAnyTooth code is licensed under MIT; its pretrained weights are distributed separately under a Non-Commercial Use License and are not included in this repository.
