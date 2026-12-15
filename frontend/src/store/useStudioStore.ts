@@ -1,12 +1,27 @@
 import {create} from 'zustand'
 import {api} from '../api/client'
 import type {Changes,Dataset,Entity,Entry,ImageDetail,ImageSummary,Kind,Status,Tooth,Lesion} from '../types/studio'
-import {coords,fit,Size,Viewport} from '../utils/coordinates'
+import {coords,fit,stagePointerToImageCoords,Size,Viewport} from '../utils/coordinates'
 import {allowed} from '../utils/fdi'
 
 type Command={entity:Entity;id?:string;data?:Changes;restore?:Lesion[];alias?:string;finding?:boolean}
 type Mode='quick'|'lesion'|'manual'
+export function resizeView(previous: Size, size: Size, view: Viewport) {
+ const center = stagePointerToImageCoords({x:previous.width/2, y:previous.height/2}, view)
+ return {scale:view.scale, x:size.width/2-center.x*view.scale, y:size.height/2-center.y*view.scale}
+}
+export function orderedTeeth(teeth: Tooth[]) {
+ return [...teeth].sort((a,b) =>
+  (a.confirmed_fdi ?? Number.MAX_SAFE_INTEGER) - (b.confirmed_fdi ?? Number.MAX_SAFE_INTEGER) ||
+  (a.bbox_x1 ?? Number.MAX_SAFE_INTEGER) - (b.bbox_x1 ?? Number.MAX_SAFE_INTEGER))
+}
+export function isToothUnreviewed(t: Tooth) {
+ return t.confirmed_fdi == null || (t.findings.caries?.status ?? 'unreviewed') === 'unreviewed'
+  || (t.findings.gingivitis?.status ?? 'unreviewed') === 'unreviewed'
+}
 interface State {
+ canvasLayout:'single'|'dual'; hideOverlay:boolean; inspectorOpen:boolean; hoveredId?:string
+ prevTooth:()=>void; nextTooth:()=>void; nextUnreviewed:()=>void; confirmNext:()=>void
  datasets:Dataset[];dataset:string;catalog:Entry[];list:ImageSummary[];image?:ImageDetail;selected?:string
  mode:Mode;kind:Kind;space:boolean;view:Viewport;size:Size;opacity:number;labels:boolean;boxes:boolean;lesions:boolean
  modal?:'import'|'report';error?:string;pending:number;loading:boolean;failed:boolean
@@ -111,7 +126,21 @@ export const useStudioStore=create<State>((set,get)=>{
    }catch{set({past:[],future:[]})}
   }).finally(()=>set(s=>({pending:s.pending-1})))
  }
+ function navigate(direction: number, pendingOnly = false, fallback = false) {
+  const {image, selected, loading} = get()
+  if (!image?.teeth.length || loading) return
+  const rows = orderedTeeth(image.teeth)
+  const index = rows.findIndex(t => t.id === selected)
+  const start = index < 0 && direction < 0 ? 0 : index
+  const next = rows[(start + direction + rows.length) % rows.length]
+  const candidates = [...rows.slice(index + 1), ...rows.slice(0, Math.max(index, 0))]
+  const target = pendingOnly ? candidates.find(isToothUnreviewed) ?? (fallback ? next : undefined) : next
+  if (target) set({selected: target.id})
+ }
  return {
+  canvasLayout:'single', hideOverlay:false, inspectorOpen:true, hoveredId:undefined,
+  prevTooth:()=>navigate(-1), nextTooth:()=>navigate(1),
+  nextUnreviewed:()=>navigate(1,true), confirmNext:()=>navigate(1,true,true),
   datasets:[],dataset:'',catalog:[],list:[],filters:empty,mode:'quick',kind:'caries',space:false,
   size:{width:1,height:1},view:{scale:1,x:0,y:0},opacity:.9,labels:true,boxes:true,lesions:true,
   past:[],future:[],pending:0,loading:false,failed:false,
@@ -128,7 +157,7 @@ export const useStudioStore=create<State>((set,get)=>{
      list.push(...page.items)
      if(list.length>=page.total||!page.items.length)break
     }
-    set({dataset,datasets,catalog,list,filters:empty,image:undefined,selected:undefined,past:[],future:[],loading:false})
+    set({dataset,datasets,catalog,list,filters:empty,image:undefined,selected:undefined,hoveredId:undefined,past:[],future:[],loading:false})
     localStorage.datasetId=dataset
     const first=list.find(i=>i.id===localStorage.imageId)??list[0]
     if(first)await get().open(first.id)
@@ -143,7 +172,7 @@ export const useStudioStore=create<State>((set,get)=>{
     aliases.clear()
     localStorage.imageId=id
     update(image)
-    set({selected:undefined,past:[],future:[],view:fit(get().size,image),failed:false})
+    set({selected:undefined,hoveredId:undefined,past:[],future:[],view:fit(get().size,image),failed:false})
    }catch(e){set({error:String(e)})}finally{set({loading:false})}
   },
   step(d){

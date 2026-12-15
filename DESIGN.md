@@ -1,13 +1,13 @@
-# Design System: Dental Annotation Studio (v2 Progressive-Disclosure Workstation)
+# Design System: Dental Annotation Studio (Progressive-Disclosure Workstation)
 
 **Project ID:** Local Phase 1 Research Workspace (Designed by Codex CLI using Google Stitch Skills, `gemini-frontend-design`, and Modern Web Guidance).
 
 ## 1. Visual Theme & Atmosphere
 
-**Calm, High-Clarity Clinical Imaging Workstation.** Two large, unobstructed intraoral photographs command over 65% of the viewport height and nearly the full viewport width. Secondary tools, image gallery browsing, the 52-tooth FDI odontogram, layer visibility controls, and decoupled tooth metadata use progressive disclosure via native `<dialog>` sheets so clinicians never face a wall of 70 simultaneous controls.
+**Calm, High-Clarity Clinical Imaging Workstation.** One large annotated image opens by default. Dual mode shares a single viewport across the original and overlay. Secondary tools, image gallery browsing, the 52-tooth FDI odontogram, layer visibility controls, and decoupled tooth metadata use progressive disclosure via native `<dialog>` sheets so clinicians never face a wall of 70 simultaneous controls.
 
 - **Density:** Calm Clinical Focus — only the immediate action for the active image and selected tooth stays on screen.
-- **Hierarchy:** Single 52px top masthead, full-bleed synchronized dual canvas with a minimal bottom HUD strip, and a clean single-row contextual bottom action bar.
+- **Hierarchy:** 56 px masthead, flexible canvas with a 46 px HUD, collapsible 310 px right inspector and 36 px image navigator.
 - **Honest Scope:** Phase 1 manual annotation status is documented inside the workstation menu without noisy persistent banners or fabricated AI telemetry.
 
 ## 2. Color Palette & Roles
@@ -42,16 +42,14 @@ Calibrated cool mineral charcoal surfaces with zero pure black (`#000000`), zero
 
 - **Native `<dialog>` Sheets (`Sheet.tsx`):** All secondary drawers and pickers (Image Gallery, 52-tooth FDI Odontogram, Decoupled Tooth Status & Notes, Image Metadata, Overlay Layers, Import/Report, Workstation Menu) use native `<dialog>` with `showModal()`, Escape dismissal, and backdrop light-dismiss (following Modern Web Guidance).
 - **Top Masthead (`TopToolbar.tsx`):** Left bespoke tooth SVG mark + `牙科影像標註` + dataset selector + contextual `匯入` (solid primary CTA when no dataset exists, quiet ghost once loaded); Center 3-mode segmented switcher (`快速判讀` / `畫病灶` / `畫牙齒`); Right save status (`已自動儲存` / `儲存中...` / `儲存失敗`), Undo/Redo, and workstation menu `≡`.
-- **Dual Canvas Stage (`DualCanvasWorkspace.tsx`, `KonvaImagePane.tsx`):** Side-by-side equal-width panes (`>= 49%` viewport width each, `> 65%` viewport height) with clean `原始影像` and `標註疊圖` labels and a slim bottom HUD strip (contextual tip, centered `- / zoom% / + / Fit`, right `Space 拖曳平移`, `圖層` popover, and Fullscreen toggle).
-- **Contextual Bottom Action Bar (`BottomInspector.tsx`):** Left prev/next + image gallery trigger (`front.jpg 1/5`) + image info trigger (`影像資訊 · 正面 · 草稿`); Center-left record switcher (`3 · FDI 18`) + `＋ 新增牙位`; Center prominent bilingual tooth name + `更改牙位` odontogram trigger; Center-right clean native `<select>` dropdowns for `齲齒` and `牙齦炎` (replacing the 10-button wall); Right `牙齒狀態` sheet button (decoupled `mapping/presence/visibility/geometry`, whole-tooth caries action, clinical notes) and delete icon.
+- **Canvas** — Preserve image-space center and scale on resize. Use 1.15, 1.8 and 2.4 px strokes for idle, hovered and selected marks. Only the selected editable mark has handles. Prefer exterior FDI pills and keep their size stable during zoom. Hold H to inspect the raw image.
+- **Right inspector** — Group previous, next and pending navigation with bilingual tooth identity. Present five explicit states per finding. Keep notes, geometry, lesion details and independent clinical fields in sheets.
+- **FDI picker** — Permanent, deciduous and mixed rows use patient orientation. Underline marked teeth, strike missing teeth, dash invisible teeth and outline duplicate numbers in amber.
+- **Footer** — Keep image navigation, gallery and metadata accessible even with the inspector closed.
 
 ## 5. Responsive Verification Targets
 
-Verified via Playwright across `1920×1080`, `1600×900`, and `1366×768`:
-- Zero horizontal page overflow (`scrollWidth <= clientWidth`).
-- Zero internal overflow inside `header`, `footer`, `main`, and `.hud`.
-- Each canvas pane occupies `>= 49%` of viewport width and `> 65%` of viewport height.
-- All primary controls (`dataset-select`, `open-import-modal`, `save-status`, `change-fdi`, `quick-caries`) remain cleanly in viewport.
+At 1920×1080, 1600×900 and 1366×768, check for overflow and keep the canvas above 65% of viewport height. Dual panes split the available workspace equally. Review controls scroll independently when necessary.
 
 ## 6. Anti-Patterns Eliminated
 

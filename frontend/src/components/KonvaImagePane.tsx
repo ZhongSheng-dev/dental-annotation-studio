@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { labelLayout, pill } from '../utils/labelLayout'
+import { useMemo, useLayoutEffect, useRef, useState } from 'react'
 import type Konva from 'konva'
 import { Stage, Layer, Group, Image, Rect, Transformer, Text } from 'react-konva'
 import { useStudioStore as useStudio, setStudio, tooth } from '../store/useStudioStore'
@@ -19,7 +20,7 @@ const LESION_COLORS = {
 }
 
 const ACCENT_TEAL = '#76D6C2'
-const TOOTH_SKY = '#CAEEE8'
+const TOOTH_SKY = '#56A8D8'
 
 function shape(b: Box) {
   return {
@@ -30,14 +31,14 @@ function shape(b: Box) {
   }
 }
 
-function Mark({ row, left }: { row: (Tooth | Lesion) & Box; left: boolean }) {
+function Mark({ row, badge }: { row: (Tooth | Lesion) & Box; badge?: Point }) {
   const s = useStudio()
   const i = s.image!
   const k = 1 / s.view.scale
   const selected = s.selected === row.id
   const isTooth = 'confirmed_fdi' in row
-  const show = !left && (isTooth ? s.boxes : s.lesions)
-  const label = !left && isTooth && s.labels && row.confirmed_fdi
+  const show = (isTooth ? s.boxes : s.lesions)
+  const label = badge && isTooth && s.labels && row.confirmed_fdi
   const ref = useRef<Konva.Rect>(null)
   const tr = useRef<Konva.Transformer>(null)
 
@@ -83,11 +84,13 @@ function Mark({ row, left }: { row: (Tooth | Lesion) & Box; left: boolean }) {
     }
   }
 
-  // Keep FDI pill clear of the top edge when box starts near y=0
-  const badgeHeightPx = 28
-  const badgeWidthPx = 38
-  const badgeY = b.y - badgeHeightPx * k >= 2 ? b.y - badgeHeightPx * k - 2 * k : b.y + 2 * k
-  const badgeX = Math.min(b.x, Math.max(0, i.width - badgeWidthPx * k))
+  const hovered = s.hoveredId === row.id
+  const hover = {
+    onMouseEnter: () => setStudio({hoveredId:row.id}),
+    onMouseLeave: () => setStudio({hoveredId:undefined}),
+  }
+  const badgeHeightPx = Math.min(pill.height, i.height / k)
+  const badgeWidthPx = Math.min(pill.width, i.width / k)
 
   return (
     <>
@@ -96,10 +99,11 @@ function Mark({ row, left }: { row: (Tooth | Lesion) & Box; left: boolean }) {
           ref={ref}
           {...b}
           stroke={strokeColor}
-          strokeWidth={(selected ? 2.2 : 1.6) * k}
-          opacity={s.opacity}
-          fill={selected && !left ? 'rgba(43, 158, 155, 0.10)' : undefined}
-          listening={!left && !s.space && !(isTooth && s.mode === 'lesion')}
+          strokeWidth={(selected ? 2.4 : hovered ? 1.8 : 1.15) * k}
+          opacity={selected ? 1 : hovered ? .88 : Math.min(s.opacity, .52)}
+          {...hover}
+          fill={selected ? 'rgba(43, 158, 155, 0.10)' : s.mode === 'quick' ? 'transparent' : undefined}
+          listening={!s.space && !(isTooth && s.mode === 'lesion')}
           draggable={editable}
           onClick={select}
           onDragEnd={commitDrag}
@@ -110,8 +114,8 @@ function Mark({ row, left }: { row: (Tooth | Lesion) & Box; left: boolean }) {
       {/* High-contrast FDI pill always stays at full opacity independent of mask opacity slider */}
       {label && (
         <Group
-          x={badgeX}
-          y={badgeY}
+          {...badge}
+          {...hover}
           scaleX={k}
           scaleY={k}
           opacity={1}
@@ -121,7 +125,7 @@ function Mark({ row, left }: { row: (Tooth | Lesion) & Box; left: boolean }) {
           <Rect
             width={badgeWidthPx}
             height={badgeHeightPx}
-            cornerRadius={3}
+            cornerRadius={10}
             fill="rgba(11, 15, 23, 0.92)"
             stroke={selected ? ACCENT_TEAL : TOOTH_SKY}
             strokeWidth={1.5}
@@ -132,7 +136,7 @@ function Mark({ row, left }: { row: (Tooth | Lesion) & Box; left: boolean }) {
             height={badgeHeightPx}
             align="center"
             verticalAlign="middle"
-            fontSize={18}
+            fontSize={Math.min(15, badgeWidthPx / 2, badgeHeightPx)}
             fontStyle="bold"
             fontFamily='"Segoe UI", sans-serif'
             fill="#FFFFFF"
@@ -167,13 +171,19 @@ export function KonvaImagePane({
   const s = useStudio()
   const i = s.image
   const v = s.view
+  const badges = useMemo(() => {
+    if (!i || left || !s.labels || s.hideOverlay) return new Map<string, Point>()
+    const teeth = i.teeth.filter((t): t is Tooth & Box => t.bbox_x1 !== null && !!t.confirmed_fdi)
+    const positions = labelLayout(teeth, i, v.scale)
+    return new Map(teeth.map((t, index) => [t.id, positions[index]]))
+  }, [i, left, s.labels, s.hideOverlay, v.scale])
   const gesture = useRef<{ start: Point; pan: boolean; view: typeof v } | null>(null)
   const [draft, setDraft] = useState<Box | null>(null)
 
   useLayoutEffect(() => {
     gesture.current = null
     setDraft(null)
-  }, [i?.id])
+  }, [i?.id, s.hideOverlay])
 
   const pointer = (e: Konva.KonvaEventObject<MouseEvent>) =>
     e.target.getStage()!.getPointerPosition()!
@@ -233,7 +243,7 @@ export function KonvaImagePane({
       className="flex flex-col bg-surface-well min-h-0 min-w-0"
       data-testid={left ? 'canvas-original' : 'canvas-overlay'}
       data-scale={v.scale} data-x={v.x} data-y={v.y}
-      data-ready={!!bitmap}
+      data-hidden={s.hideOverlay} data-ready={!!bitmap}
     >
       <div className="caption">{left ? '原始影像' : '標註疊圖'}</div>
       {/* Imaging Viewport Well */}
@@ -265,6 +275,7 @@ export function KonvaImagePane({
             onMouseDown={(e) => {
               if (e.evt.button === 2 || e.target !== e.target.getStage()) return
               const drag = s.space || e.evt.button === 1
+              if (!drag && s.hideOverlay) return
               if (!drag && s.mode === 'quick') {
                 setStudio({ selected: undefined })
                 return
@@ -281,12 +292,12 @@ export function KonvaImagePane({
             <Layer>
               <Group x={v.x} y={v.y} scaleX={v.scale} scaleY={v.scale}>
                 <Image image={bitmap} width={i.width} height={i.height} listening={false} />
-                {[...i.teeth, ...i.lesions]
+                {!left && !s.hideOverlay && [...i.teeth, ...i.lesions]
                   .filter((r): r is (Tooth | Lesion) & Box => r.bbox_x1 !== null)
                   .map((r) => (
-                    <Mark key={`${r.id}-${r.version}`} row={r} left={left} />
+                    <Mark key={`${r.id}-${r.version}`} row={r} badge={badges.get(r.id)} />
                   ))}
-                {draft && (
+                {!s.hideOverlay && draft && (
                   <Rect
                     {...shape(draft)}
                     stroke={ACCENT_TEAL}

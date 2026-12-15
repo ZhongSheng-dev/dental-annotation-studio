@@ -1,7 +1,7 @@
 import {test,expect,vi,afterEach} from 'vitest'
 import {cleanup,render,screen,fireEvent} from '@testing-library/react'
-import {BottomInspector} from '../components/BottomInspector'
-import {setStudio,useStudioStore} from '../store/useStudioStore'
+import {RightInspector} from '../components/RightInspector'
+import {orderedTeeth,isToothUnreviewed,setStudio,useStudioStore} from '../store/useStudioStore'
 import type {ImageDetail,Lesion} from '../types/studio'
 import {api} from '../api/client'
 // jsdom lacks the native dialog methods used by Sheet.
@@ -15,11 +15,13 @@ afterEach(()=>{cleanup();vi.restoreAllMocks();setStudio(useStudioStore.getInitia
 test('geometry-free FDI creation',()=>{
  const edit=vi.fn()
  setStudio({image,edit})
- render(<BottomInspector/>)
+ render(<RightInspector/>)
  fireEvent.click(screen.getByTestId('add-tooth'))
  expect(screen.queryByTestId('odontogram-tooth-51')).toBeNull()
  fireEvent.click(screen.getByText('乳牙'))
  expect(screen.getByTestId('odontogram-tooth-51')).toBeTruthy()
+ fireEvent.click(screen.getByTestId('dentition-mixed'))
+ expect(screen.getAllByTestId(/^odontogram-tooth-/)).toHaveLength(52)
  fireEvent.click(screen.getByText('恆牙'))
  fireEvent.click(screen.getByTestId('odontogram-tooth-16'))
  expect(edit).toHaveBeenCalledWith({entity:'teeth',data:{confirmed_fdi:16,mapping_status:'mapped'}})
@@ -27,10 +29,10 @@ test('geometry-free FDI creation',()=>{
 test('shows bilingual name and keeps tooth-level findings separate from boxes',()=>{
  const edit=vi.fn(),quick=vi.fn()
  setStudio({image,edit,quick,selected:'t'})
- render(<BottomInspector/>)
+ render(<RightInspector/>)
  expect(screen.getByTestId('inspector-fdi-name').textContent).toContain('右上第三大臼齒')
  expect(screen.getByTestId('inspector-fdi-name').textContent).toContain('Upper right third molar')
- fireEvent.change(screen.getByTestId('quick-caries'),{target:{value:'positive'}})
+ fireEvent.click(screen.getByTestId('quick-caries-positive'))
  expect(edit).not.toHaveBeenCalled()
  fireEvent.click(screen.getByTestId('details'))
  expect(quick).toHaveBeenCalledWith('caries','positive')
@@ -75,4 +77,27 @@ test('undoing deletion reconnects detailed lesions and recreates findings with t
  await vi.waitFor(()=>expect(useStudioStore.getState().pending).toBe(0))
  expect(write.mock.calls[2]).toEqual(['/images/i/lesions','POST',expect.objectContaining({tooth_instance_id:'new',granularity:'tooth_level_only'})])
  expect(write.mock.calls[3]).toEqual(['/lesions/b','PATCH',{expected_version:4,tooth_instance_id:'new'}])
+})
+
+test('review wraps, skips reviewed teeth, and never writes findings',()=>{
+ const t=image.teeth[0]
+ const reviewed={...t,findings:{caries:{status:'uncertain'} as Lesion,gingivitis:{status:'unobservable'} as Lesion}}
+ const teeth=[{...reviewed,id:'b',confirmed_fdi:null,bbox_x1:80},reviewed,
+   {...t,id:'first',confirmed_fdi:11},{...t,id:'a',confirmed_fdi:null}]
+ expect(orderedTeeth(teeth).map(t=>t.id)).toEqual(['first','t','a','b'])
+ expect(teeth.map(isToothUnreviewed)).toEqual([true,false,true,true])
+ setStudio({image:{...image,teeth},selected:'first'})
+ const state=useStudioStore.getState
+ state().nextUnreviewed()
+ expect(state().selected).toBe('a')
+ state().confirmNext()
+ expect(state().selected).toBe('b')
+ state().nextTooth()
+ expect(state().selected).toBe('first')
+ state().prevTooth()
+ expect(state().selected).toBe('b')
+ setStudio({image:{...image,teeth:[reviewed,{...reviewed,id:'last',confirmed_fdi:28}]},selected:'t'})
+ state().confirmNext()
+ expect(state().selected).toBe('last')
+ expect(state().pending).toBe(0)
 })

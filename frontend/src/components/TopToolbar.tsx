@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MousePointer2, ScanLine, SquareDashed, Check, Undo2, Redo2, Menu, FolderInput } from 'lucide-react'
+import { MousePointer2, ScanLine, SquareDashed, Check, Undo2, Redo2, Menu, PanelRight, FolderInput } from 'lucide-react'
 import { useStudioStore as useStudio, setStudio } from '../store/useStudioStore'
 import { Sheet } from './Sheet'
 
@@ -12,12 +12,18 @@ const modes = [
 const SHORTCUTS = [
   ['[ / ]', '切換上一張／下一張影像'],
   ['1 / 2 / 3', '快速判讀／畫病灶／畫牙齒'],
-  ['0', '雙畫布符合視窗'],
-  ['Space + 拖曳', '同步平移雙畫布'],
+  ['0', '符合視窗'],
+  ['Space + 拖曳', '平移畫布'],
   ['Ctrl + Z / Y', '復原／重做'],
   ['Delete', '刪除目前選取標註'],
-  ['C / G', '快速模式標記齲齒／牙齦炎陽性'],
-  ['Esc', '結束全螢幕檢視'],
+  ['D', '切換單畫布／雙畫布'],
+  ['按住 H', '暫時隱藏疊圖'],
+  ['Q / E', '上一顆／下一顆'],
+  ['N', '下一顆待審'],
+  ['Enter', '確認並下一顆（不補填判讀）'],
+  ['C / G', '所選牙齒的齲齒／牙齦炎陽性'],
+  ['Shift+C / Shift+G', '齲齒／牙齦炎陰性'],
+  ['Esc', '關閉對話框／結束全螢幕'],
 ]
 
 export function TopToolbar() {
@@ -72,6 +78,8 @@ export function TopToolbar() {
         <span className="divider-v"/>
         <button className="btn-icon" title="復原 (Ctrl+Z)" disabled={!s.past.length} onClick={s.undo}><Undo2/></button>
         <button className="btn-icon" title="重做 (Ctrl+Y)" disabled={!s.future.length} onClick={s.redo}><Redo2/></button>
+        <button className="btn-icon" data-testid="inspector-toggle" title="切換判讀面板"
+          aria-expanded={s.inspectorOpen} onClick={() => setStudio({ inspectorOpen: !s.inspectorOpen })}><PanelRight/></button>
         <button className="btn-icon" title="匯入報告與快捷鍵" onClick={() => show(true)}><Menu/></button>
       </div>
       {menu && <Sheet title="工作站" close={() => show(false)}>

@@ -3,12 +3,13 @@ import { AlertCircle, X } from 'lucide-react'
 import { TopToolbar } from './components/TopToolbar'
 
 import { DualCanvasWorkspace } from './components/DualCanvasWorkspace'
+import { RightInspector } from './components/RightInspector'
 import { BottomInspector } from './components/BottomInspector'
 import { ImportModal } from './components/ImportModal'
 import { useStudioStore as useStudio, setStudio } from './store/useStudioStore'
 
 export default function App() {
-  const { modal, error } = useStudio()
+  const { modal, error, inspectorOpen } = useStudio()
 
   useEffect(() => {
     void useStudio.getState().init()
@@ -18,7 +19,7 @@ export default function App() {
       if (
         document.querySelector('dialog[open]') ||
         s.modal ||
-        s.loading ||
+        s.loading || e.isComposing || e.altKey ||
         (e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable]')
       ) {
         return
@@ -35,21 +36,29 @@ export default function App() {
         e.preventDefault()
         setStudio({ space: true })
       }
+      if (k === 'enter') e.preventDefault()
       if (e.repeat) return
+      if (k === 'h') setStudio({ hideOverlay: true, hoveredId: undefined })
+      if (k === 'd') setStudio({ canvasLayout: s.canvasLayout === 'single' ? 'dual' : 'single' })
+      if (k === 'q') s.prevTooth()
+      if (k === 'e') s.nextTooth()
+      if (k === 'n') s.nextUnreviewed()
+      if (k === 'enter') s.confirmNext()
       if (k === '[' || k === ']') s.step(k === '[' ? -1 : 1)
       if (['1', '2', '3'].includes(k)) {
         setStudio({ mode: (['quick', 'lesion', 'manual'] as const)[+k - 1] })
       }
       if (k === '0') s.fit()
       if (k === 'delete') s.remove()
-      if (s.mode === 'quick' && (k === 'c' || k === 'g')) {
-        s.quick(k === 'c' ? 'caries' : 'gingivitis', 'positive')
+      if (k === 'c' || k === 'g') {
+        s.quick(k === 'c' ? 'caries' : 'gingivitis', e.shiftKey ? 'negative' : 'positive')
       }
     }
 
-    const clear = () => setStudio({ space: false })
+    const clear = () => setStudio({ space: false, hideOverlay: false, hoveredId: undefined })
     const up = (e: KeyboardEvent) => {
-      if (e.key === ' ') clear()
+      if (e.key === ' ') setStudio({ space: false })
+      if (e.key.toLowerCase() === 'h') setStudio({ hideOverlay: false })
     }
     window.addEventListener('keydown', key)
     window.addEventListener('keyup', up)
@@ -67,6 +76,7 @@ export default function App() {
       <main className="flex flex-1 min-h-0 overflow-hidden">
 
         <DualCanvasWorkspace />
+        {inspectorOpen && <RightInspector />}
       </main>
       <BottomInspector />
       {modal && <ImportModal />}

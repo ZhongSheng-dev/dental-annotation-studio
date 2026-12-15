@@ -1,7 +1,7 @@
 import { Sheet } from './Sheet'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Layers, Maximize, Minimize, Scan, ZoomIn, ZoomOut } from 'lucide-react'
-import { useStudioStore as useStudio, setStudio } from '../store/useStudioStore'
+import { useStudioStore as useStudio, resizeView, setStudio } from '../store/useStudioStore'
 import { fit, zoom } from '../utils/coordinates'
 import { root } from '../api/client'
 import { KonvaImagePane } from './KonvaImagePane'
@@ -39,12 +39,12 @@ export function DualCanvasWorkspace() {
     const observer = new ResizeObserver(([{ contentRect: r }]) => {
       const size = { width: Math.floor(r.width), height: Math.floor(r.height) }
       if (!size.width || !size.height) return
-      const { image, size: previous } = useStudio.getState()
+      const { image, size: previous, view } = useStudio.getState()
       if (measured && previous.width === size.width && previous.height === size.height) return
-      setStudio(image ? { size, view: fit(size, image) } : { size })
+      setStudio(image ? { size, view: measured ? resizeView(previous, size, view) : fit(size, image) } : { size })
       measured = true
     })
-    const target = ref.current?.querySelector('.surface')
+    const target = ref.current?.querySelector('[data-testid=canvas-overlay] .surface')
     if (target) observer.observe(target)
     const exit = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !document.querySelector('dialog[open]')) toggle(false)
@@ -75,8 +75,11 @@ export function DualCanvasWorkspace() {
           {s.mode === 'lesion' &&
             <select aria-label="繪製病灶類別" data-testid="lesion-type-select" className="field-select w-auto"
               value={s.kind} onChange={e => setStudio({ kind: e.target.value as Kind })}><Options values={kinds}/></select>}
-          {s.space ? '拖曳平移雙圖' : s.mode === 'quick' ? '點選右圖標註，或新增牙位開始判讀'
-            : s.mode === 'manual' ? '在任一影像拖曳畫牙齒框，再指定牙位' : '在任一影像拖曳畫病灶框'}
+          <button className="layout-switch" data-testid="toggle-canvas-layout" title="切換畫布 (D)"
+            aria-label="雙畫布" aria-pressed={s.canvasLayout === 'dual'}
+            onClick={() => setStudio({canvasLayout: s.canvasLayout === 'single' ? 'dual' : 'single'})}>
+            <span>單畫布</span><span>雙畫布</span>
+          </button>
         </div>
         {/* Viewport Controls */}
         <div className="flex items-center justify-center gap-1">
@@ -118,7 +121,16 @@ export function DualCanvasWorkspace() {
         </div>
 
         <div className="flex items-center justify-end gap-3">
-          <span className="text-ink-muted">Space 拖曳平移</span>
+          <button className="btn-ghost touch-none" aria-pressed={s.hideOverlay}
+            onPointerDown={e => {
+              if (e.button !== 0) return
+              e.currentTarget.setPointerCapture(e.pointerId)
+              setStudio({hideOverlay:true, hoveredId:undefined})
+            }}
+            onPointerUp={() => setStudio({hideOverlay:false})}
+            onLostPointerCapture={() => setStudio({hideOverlay:false})}>
+            {s.hideOverlay ? '已暫時隱藏疊圖 · 放開 H 恢復' : '按住隱藏疊圖 (H)'}
+          </button>
           <button className="btn-ghost" onClick={() => display(true)}><Layers/>圖層</button>
           {layers && <Sheet title="疊圖顯示" close={() => display(false)} width={340}>
             {OVERLAY_TOGGLES.map(({key, label}) =>
@@ -143,8 +155,8 @@ export function DualCanvasWorkspace() {
       </div>
 
       {/* Synchronized Dual Panes */}
-      <div ref={ref} className="flex-1 min-h-0 grid grid-cols-2 bg-surface-well">
-        <KonvaImagePane left bitmap={bitmap} />
+      <div ref={ref} className={'flex-1 min-h-0 grid ' + (s.canvasLayout === 'dual' ? 'grid-cols-2' : 'grid-cols-1')}>
+        {s.canvasLayout === 'dual' && <KonvaImagePane left bitmap={bitmap} /> }
         <KonvaImagePane bitmap={bitmap} />
       </div>
     </div>
