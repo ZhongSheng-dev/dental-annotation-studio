@@ -1,102 +1,127 @@
+English | [繁體中文](README.zh-TW.md)
+
 # AI-Assisted Dental Annotation Studio
 
-A local-first Windows 11 desktop web workstation for annotating intraoral dental photographs, confirming FDI tooth numbering, and recording caries, gingivitis, periodontitis, retained roots and missing teeth for preoperative oral risk screening research.
+A local Windows workstation for curating intraoral photographs. Import a dataset, review individual teeth by FDI number, link findings to image regions and export annotations for research.
 
-> **Research Tool Disclaimer:** This software is a research dataset curation and annotation tool. It is **not** a clinical diagnostic system.
+> **Research & non-diagnostic disclaimer** — This software is for research and dataset annotation only. It is **not a clinical diagnostic device** and does not provide medical advice.
 
-## Interface Preview (earlier dual-canvas layout)
+## Annotation workflow
 
-Sample intraoral photographs shown below are de-identified images from public research datasets.
+### 1. Import and inspect images
 
-### Full HD Workstation View (1920×1080)
+Import a local folder or ZIP. The importer preserves source files and original annotations (YOLO detection or segmentation, COCO JSON and PNG masks), checks EXIF orientation and uses SHA-256 and perceptual dHash to detect exact and near duplicates.
 
-![AI-Assisted Dental Annotation Studio 1920x1080](docs/images/studio-preview-1920x1080.png)
+- Start with one large annotated canvas. Press **D** for synchronized original and overlay panes or to return to one canvas. Collapse the right inspector for more space.
+- Click **顯示原圖** to keep the original visible and **返回標註** to restore overlays. For a quick comparison, hold **H** and release. Press **0** to fit the image.
 
-### Compact Laptop View (1366×768)
+### 2. Identify and review teeth
 
-![AI-Assisted Dental Annotation Studio 1366x768](docs/images/studio-preview-1366x768.png)
+Annotate manually or open **AI 預標註**. In **Real Mode**, select the image view before running SegmentAnyTooth on CUDA or CPU. Batch jobs show progress and can be cancelled. Choose **Mock Mode** explicitly for simulated predictions.
 
-## Phase 2 workstation
+- Click a colored tooth mask to select it. Pixel-exact hit testing uses the mask itself. Confirm or correct the predicted FDI number and resolve duplicate assignments.
+- Switch the FDI odontogram between **Permanent**, **Deciduous** and **Mixed** dentition. It covers 32 permanent and 20 primary teeth from the patient’s perspective.
+- Review **Caries**, **Gingivitis**, **Periodontitis** and **Retained Root** independently. The right inspector offers five one-click states for each finding — positive, negative, uncertain, unobservable and unreviewed.
+- Record **Missing Tooth** separately. A missing tooth retains its confirmed FDI without geometry. A tooth outside the current view is never automatically marked missing.
 
-Use **AI 預標註** to select Real Mode and set the image view before running SegmentAnyTooth. Batch jobs show progress and support cancellation. Mock Mode produces simulated data. Click a colored mask to confirm or correct its amber FDI prediction. Record 齲齒, 牙齦炎, 牙周病 and 殘根 independently, or mark 缺牙 while retaining the confirmed FDI.
+| Key | Review action |
+| --- | --- |
+| **Q** / **E** | Previous / next tooth |
+| **N** | Jump to the next pending tooth |
+| **Enter** | Advance without filling in findings |
+| **C** / **G** | Mark caries / gingivitis positive. Add **Shift** for negative. |
 
-**匯出** previews the current image and downloads a dataset ZIP with per-image JSON, eligible YOLO TXT files and optional confirmed FDI PNG masks. Tooth-level findings alone do not produce YOLO boxes. Mock data is excluded by default.
+### 3. Link lesions and export
 
-## Implemented in Phase 1
+Record a tooth-level finding or draw a box in original image coordinates. Spatial matching suggests nearby teeth for review. A gingival region spanning several teeth can link to all of them. The studio supports undo/redo, local SQLite persistence, edit conflict checks and an audit log.
 
-- **Local-First Architecture:** FastAPI + SQLAlchemy 2.x + Alembic + SQLite (WAL mode and foreign keys enabled), bound strictly to `127.0.0.1`.
-- **Dataset Ingestion & Integrity:** Import local folders or ZIP archives (with Zip Slip path-traversal and size-limit protection), EXIF orientation normalization with coordinate safety checks, SHA-256 and perceptual dHash duplicate detection, raw annotation preservation (YOLO Det/Seg, COCO JSON, PNG masks), and read-only preservation of source files.
-- **Decoupled FDI & Clinical Status Model:** Full 52-tooth bilingual catalog (32 permanent FDI 11–48 and 20 deciduous FDI 51–85) with patient anatomical right/left orientation. `confirmed_fdi`, `mapping_status`, `presence_status`, `visibility_status`, and `geometry_type` are stored independently (for example, a confirmed missing FDI 16 retains `confirmed_fdi=16` with `presence_status=missing` and `geometry_type=none`; single-view `not_visible` never auto-implies `missing`).
-- **Progressive-Disclosure Annotation Studio:** React + TypeScript + Vite + Tailwind CSS + `react-konva` workspace with a single annotated canvas by default, optional synchronized Original and Overlay panes, original-pixel coordinate invariance, quick tooth-level caries/gingivitis findings, detailed lesion bounding boxes, native `<dialog>` sheets for the 52-tooth FDI odontogram, image browser, layers, and tooth status, keyboard shortcuts, Undo/Redo, optimistic concurrency control, audit logs, and automatic SQLite persistence across reloads.
+Open **匯出** to preview the current image and download a dataset ZIP. Mock and unreviewed AI tooth records are excluded by default. Files are grouped by image stem.
 
-### Tooth review
+| Path | Contents |
+| --- | --- |
+| `annotations/<stem>.json` | Image metadata, tooth records, missing FDI numbers, lesions and linked teeth |
+| `labels/<stem>.txt` | Eligible YOLO boxes. Tooth-level findings alone produce no boxes. |
+| `masks/<stem>_fdi.png` | Optional FDI mask for present teeth with confirmed numbering and reviewed, non-mock masks |
 
-Press **D** to switch layouts or use the top bar to collapse the 310 px inspector. Both preserve zoom, center and selection. Hold **H** for the raw image and use **0** to fit. The 36 px footer opens the gallery and image metadata.
+## Interface previews
 
-Use **Q/E** for previous/next tooth, **N** for the next pending tooth and **Enter** to advance without filling findings. **C/G** record positive caries/gingivitis and **Shift+C/G** record negative. All five states are available directly in the inspector. The FDI picker switches between permanent, deciduous and mixed dentition. The workstation menu lists all shortcuts.
+These de-identified public dataset examples show the earlier dual-canvas layout. The current default is a single canvas.
 
-## Windows Setup and Launch
+![Dual-canvas workstation / 雙畫布工作站 1920×1080](docs/images/studio-preview-1920x1080.png)
 
-Tested on Windows 11 with Python 3.11, Node.js 24, and npm 11.
+![Laptop layout / 筆電版面 1366×768](docs/images/studio-preview-1366x768.png)
+
+## Windows setup and launch
+
+Use Windows 11, Python 3.11 with the Python launcher (`py`), Node.js 24 and npm 11. Run PowerShell from the repository root. Install frontend dependencies first because [setup_windows.ps1](scripts/setup_windows.ps1) checks for Vite.
 
 ```powershell
-# 1. Install frontend packages and prepare the Python 3.11 virtual environment
 npm.cmd --prefix frontend ci
 .\scripts\setup_windows.ps1
+```
 
-# 2. Launch both localhost services (127.0.0.1:8000 API and 127.0.0.1:5173 UI)
+Setup creates `.venv` and installs backend requirements only if neither `.venv` nor `backend\.venv` contains a Python interpreter. The launcher prefers the root environment.
+
+**Optional real inference.** Obtain the weights separately from [SegmentAnyTooth](https://github.com/thangngoc89/SegmentAnyTooth). In the root [`.env.example`](.env.example) you’ll find the settings to copy into a local `.env`. Set `SEGMENTANYTOOTH_WEIGHT_DIR` to the folder containing `segmentanytooth_vit_tiny.pt` and the four `segmentanytooth_yolo11_<view>.pt` files (`upper`, `lower`, `front`, `right`). Manual annotation and Mock Mode require no weights.
+
+Run [start_studio.bat](scripts/start_studio.bat) to start the FastAPI backend on `127.0.0.1:8000` and the React/Vite frontend. The browser opens at [the local studio](http://127.0.0.1:5173) once the health check passes.
+
+```powershell
 .\scripts\start_studio.bat
 ```
 
-Or launch each service in a separate PowerShell window and open `http://127.0.0.1:5173`:
+For separate consoles, run [start_backend.ps1](scripts/start_backend.ps1) and [start_frontend.ps1](scripts/start_frontend.ps1) in two PowerShell windows, one command per window.
 
 ```powershell
 .\scripts\start_backend.ps1
 .\scripts\start_frontend.ps1
 ```
 
-## Running Tests
+## Tests and build
 
 ```powershell
-# Backend Pytest (45 tests)
-.\backend\.venv\Scripts\python.exe -m pytest backend\tests
-
-# Frontend TypeScript check, Vitest, and production build
+$python = if (Test-Path '.\.venv\Scripts\python.exe') { '.\.venv\Scripts\python.exe' } else { '.\backend\.venv\Scripts\python.exe' }
+& $python -m pytest backend\tests
 npm.cmd --prefix frontend run typecheck
 npm.cmd --prefix frontend test
 npm.cmd --prefix frontend run build
 ```
 
-For live Playwright end-to-end verification (with an isolated `DATA_DIR`):
+For Playwright, stop the regular API first. Start a test backend with a separate data directory in a fresh PowerShell window.
 
 ```powershell
 $env:DATA_DIR = 'data\e2e'
 .\scripts\start_backend.ps1
-# In a second terminal:
+```
+
+In a second window, run the following from the repository root. Playwright starts or reuses the frontend.
+
+```powershell
 Set-Location frontend
 npx.cmd playwright install chromium
 npm.cmd run test:e2e
 ```
 
-## Roadmap
+## Three-Tier Licensing & Generated Annotation Files Notice
 
-| Phase | Scope |
-| :--- | :--- |
-| Phase 1 (Completed) | Local-first backend, 18-table SQLite schema & Alembic migrations, dataset import & deduplication, single/dual canvas workstation, decoupled FDI & manual/lesion annotations, Pytest + Vitest + Playwright E2E |
-| Phase 2 | Standalone SegmentAnyTooth inference adapter (Real GPU/CPU fallback + explicit Mock Mode), per-instance tooth mask overlay, mask hit testing, duplicate FDI review, batch pre-annotation |
-| Phase 3 | Spatial lesion-to-tooth matching, multi-tooth gingivitis relations, blind dual-reviewer workflow, disagreement adjudication, five-view subject inspection |
-| Phase 4 | YOLO11 detection dataset exports (caries/gingivitis/combined), whole-image eligibility filtering, independent reverse-read OpenCV export verifier, tooth-level JSON/CSV & FDI mask PNG, data leakage guard |
-| Phase 5 | Performance tuning, complete 12-item QA suite, full API & database documentation, Windows deployment polish |
+### 1. This repository’s source code
 
-## Design & Architecture Documents
+The studio’s source code is released under the [MIT License](LICENSE). Third-party components retain their own licenses.
 
-- [DESIGN.md](DESIGN.md) — Progressive-disclosure clinical design system
-- [UI_REDESIGN_PLAN.md](UI_REDESIGN_PLAN.md) — UI/UX simplification rationale and responsive targets
+### 2. External pretrained models
 
-## Data Privacy & Git Hygiene
+[SegmentAnyTooth code](https://github.com/thangngoc89/SegmentAnyTooth/blob/main/LICENSE) is MIT-licensed. Its pretrained weights (`segmentanytooth_*.pt`) are **not included**. The [SegmentAnyTooth Non-Commercial Use License](https://github.com/thangngoc89/SegmentAnyTooth/blob/main/SegmentAnyTooth_license_agreement.pdf) permits research and other non-commercial use only. Commercial use requires explicit permission from the upstream authors.
 
-Runtime databases (`data/`, `*.db`), imported media, mask caches, exported datasets, model weights (`*.pt`), `.venv/`, `node_modules/`, and `.env` secrets are excluded via `.gitignore`. Only source code, tests, documentation, and de-identified UI preview screenshots are tracked.
+### 3. Generated annotation files and source datasets
 
-## Third-Party Model Notice
+- **Images.** Original images remain subject to their public or institutional dataset licenses. The only dataset imagery included here appears in de-identified UI previews in `docs/images/`.
+- **Human annotations.** Human-created annotations in `labels/<stem>.txt` and `annotations/<stem>.json` belong to the annotating user or institution. JSON records each tooth’s provenance and review state (`source_type`, `is_from_mock`, `review_status`) and the file’s `annotation_schema_version`.
+- **Derived masks.** Treat `masks/<stem>_fdi.png` generated with SegmentAnyTooth pretrained weights as inheriting the weights’ non-commercial restrictions. For masks generated by an independently licensed model, follow that model’s terms.
 
-Phase 2 uses [SegmentAnyTooth](https://github.com/thangngoc89/SegmentAnyTooth) as an external read-only dependency. SegmentAnyTooth code is licensed under MIT; its pretrained weights are distributed separately under a Non-Commercial Use License and are not included in this repository.
+## Voluntary open-source sponsorship
+
+[Support maintenance on Ko-fi](https://ko-fi.com/liz82258). Voluntary contributions support only maintenance of the MIT-licensed open-source annotation software. Sponsorship grants no commercial license for SegmentAnyTooth pretrained weights, involves no sale of third-party medical datasets and provides no clinical or medical services.
+
+## Design documents
+
+[Design system](DESIGN.md) · [UI redesign plan](UI_REDESIGN_PLAN.md)
