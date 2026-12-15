@@ -39,7 +39,8 @@ cache/
 
 # Model weights
 weight/
-weights/
+weights/*
+!/weights/.gitkeep
 *.pt
 *.pth
 *.onnx

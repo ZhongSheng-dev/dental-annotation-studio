@@ -2,13 +2,79 @@ English | [繁體中文](README.zh-TW.md)
 
 # AI-Assisted Dental Annotation Studio
 
-[繁體中文醫師速查指南](docs/CLINICIAN_GUIDE.zh-TW.md) · After setup, double-click **Start_Dental_Studio.bat** in the project root. Keep the console open while annotating. Once saves and jobs finish, close it (X) or press Ctrl+C to stop both services and all their background processes. See `data/logs/` for diagnostics.
+[繁體中文醫師速查指南](docs/CLINICIAN_GUIDE.zh-TW.md) · [Architecture](docs/ARCHITECTURE.md) · [技術架構](docs/ARCHITECTURE.zh-TW.md)
 
 A local Windows workstation for curating intraoral photographs. Import a dataset, review individual teeth by FDI number, link findings to image regions and export annotations for research.
 
 > **Research & non-diagnostic disclaimer** — This software is for research and dataset annotation only. It is **not a clinical diagnostic device** and does not provide medical advice.
 
-## Annotation workflow
+## Requirements for a clean Windows PC
+
+Install Git, Python 3.11 with the `py` launcher, Node.js 24 and npm 11 on Windows 11. An NVIDIA GPU is optional for faster real inference.
+
+## Installation
+
+Clone in PowerShell and stay in the project root.
+
+```powershell
+git clone https://github.com/ZhongSheng-dev/dental-annotation-studio.git
+cd dental-annotation-studio
+```
+
+### 1. Install frontend dependencies
+
+```powershell
+npm.cmd --prefix frontend ci
+```
+
+### 2. Create the backend environment and install dependencies
+
+```powershell
+.\scripts\setup_windows.ps1
+```
+
+On a clean PC this creates `.venv` and installs `backend/requirements.txt` with CPU PyTorch from PyPI. Setup skips installation if `.venv` or `backend\.venv` already exists with Python. The launcher prefers `.venv`.
+
+### 3. Optional NVIDIA acceleration
+
+With a CUDA 13.0-compatible driver, replace the CPU wheels using the [PyTorch wheel index](https://download.pytorch.org/whl/cu130).
+
+```powershell
+$python = if (Test-Path '.\.venv\Scripts\python.exe') { '.\.venv\Scripts\python.exe' } else { '.\backend\.venv\Scripts\python.exe' }
+& $python -m pip install --force-reinstall --no-deps torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cu130
+& $python -c "import torch; print(torch.cuda.is_available())"
+```
+
+## FDI tooth segmentation weights (not included)
+
+Manual annotation, dataset import/export and Mock Mode need **no weights**.
+
+This repository **does not include SegmentAnyTooth FDI weights**. The Non-Commercial License prohibits redistribution without prior written permission from the Principal Investigator. Review the [agreement](https://github.com/thangngoc89/SegmentAnyTooth/blob/main/SegmentAnyTooth_license_agreement.pdf) and request the files through [SegmentAnyTooth](https://github.com/thangngoc89/SegmentAnyTooth).
+
+Please cite the [SegmentAnyTooth paper](https://doi.org/10.1016/j.jds.2025.01.003) and acknowledge Dr. Khoa D. Nguyen and Assoc. Prof. Ding-Han Wang, Department of Dentistry, National Yang Ming Chiao Tung University.
+
+```text
+segmentanytooth_vit_tiny.pt
+segmentanytooth_yolo11_front.pt
+segmentanytooth_yolo11_lower.pt
+segmentanytooth_yolo11_right.pt
+segmentanytooth_yolo11_upper.pt
+```
+
+The `right` model also handles horizontally mirrored `left` views.
+
+- **A (recommended)** Place all five files directly in the root `weights/` folder (`<repo>/weights/segmentanytooth_*.pt`).
+- **B (external folder)** Keep all five together anywhere locally. Copy `.env.example` to `.env` in the root and set `SEGMENTANYTOOTH_WEIGHT_DIR=<path-to-folder>`. Relative paths start at the repository root.
+
+An explicit `SEGMENTANYTOOTH_WEIGHT_DIR` takes priority. Without it, the studio checks for `weights/segmentanytooth_vit_tiny.pt` before trying an existing `D:\SegmentAnyTooth\weight` folder.
+
+## Launch and stop
+
+Double-click **Start_Dental_Studio.bat** in the root. Keep the console open while annotating. After saves and jobs finish, close it (X) or press **Ctrl+C** to stop the API (`127.0.0.1:8000`), [studio](http://127.0.0.1:5173) and their child processes. Check `data/logs/` if startup fails.
+
+Developers can run `.\scripts\start_backend.ps1` and `.\scripts\start_frontend.ps1` in separate PowerShell windows. Stop each with Ctrl+C.
+
+## Annotation, review and export
 
 ### 1. Import and inspect images
 
@@ -33,7 +99,13 @@ Annotate manually or open **AI 預標註**. In **Real Mode**, select the image v
 | **Enter** | Advance without filling in findings |
 | **C** / **G** | Mark caries / gingivitis positive. Add **Shift** for negative. |
 
-### 3. Link lesions and export
+### 3. Batch AI and review queue
+
+Start a dataset batch in **AI 預標註**. Resume unfinished images before retrying failures.
+
+Clinicians can toggle **待審查佇列** and use **Shift + ]** to find the next pending image. The dataset, image and queue toggle restore automatically. **A** accepts the selected AI number. **Delete** rejects an AI prediction, which can be restored in the inspector. **確認全圖 AI 牙位** accepts valid pending numbers only. **完成本圖並下一張** marks the image reviewed. Neither action assigns findings. **批次判讀** requires explicit confirmation and only fills unassessed findings for present teeth with confirmed numbering.
+
+### 4. Link lesions and export
 
 Record a tooth-level finding or draw a box in original image coordinates. Spatial matching suggests nearby teeth for review. A gingival region spanning several teeth can link to all of them. The studio supports undo/redo, local SQLite persistence, edit conflict checks and an audit log.
 
@@ -51,57 +123,6 @@ These de-identified public dataset examples show the earlier dual-canvas layout.
 
 ![Laptop layout / 筆電版面 1366×768](docs/images/studio-preview-1366x768.png)
 
-## Windows setup and launch
-
-Use Windows 11, Python 3.11 with the Python launcher (`py`), Node.js 24 and npm 11. Run PowerShell from the repository root. Install frontend dependencies first because [setup_windows.ps1](scripts/setup_windows.ps1) checks for Vite.
-
-```powershell
-npm.cmd --prefix frontend ci
-.\scripts\setup_windows.ps1
-```
-
-Setup creates `.venv` and installs backend requirements only if neither `.venv` nor `backend\.venv` contains a Python interpreter. The launcher prefers the root environment.
-
-**Optional real inference.** Obtain the weights separately from [SegmentAnyTooth](https://github.com/thangngoc89/SegmentAnyTooth). In the root [`.env.example`](.env.example) you’ll find the settings to copy into a local `.env`. Set `SEGMENTANYTOOTH_WEIGHT_DIR` to the folder containing `segmentanytooth_vit_tiny.pt` and the four `segmentanytooth_yolo11_<view>.pt` files (`upper`, `lower`, `front`, `right`). Manual annotation and Mock Mode require no weights.
-
-Run [Start_Dental_Studio.bat](Start_Dental_Studio.bat) to start the FastAPI backend on `127.0.0.1:8000` and the React/Vite frontend. The browser opens at [the local studio](http://127.0.0.1:5173) once the health check passes.
-
-```powershell
-.\Start_Dental_Studio.bat
-```
-
-For separate consoles, run [start_backend.ps1](scripts/start_backend.ps1) and [start_frontend.ps1](scripts/start_frontend.ps1) in two PowerShell windows, one command per window.
-
-```powershell
-.\scripts\start_backend.ps1
-.\scripts\start_frontend.ps1
-```
-
-## Tests and build
-
-```powershell
-$python = if (Test-Path '.\.venv\Scripts\python.exe') { '.\.venv\Scripts\python.exe' } else { '.\backend\.venv\Scripts\python.exe' }
-& $python -m pytest backend\tests
-npm.cmd --prefix frontend run typecheck
-npm.cmd --prefix frontend test
-npm.cmd --prefix frontend run build
-```
-
-For Playwright, stop the regular API first. Start a test backend with a separate data directory in a fresh PowerShell window.
-
-```powershell
-$env:DATA_DIR = 'data\e2e'
-.\scripts\start_backend.ps1
-```
-
-In a second window, run the following from the repository root. Playwright starts or reuses the frontend.
-
-```powershell
-Set-Location frontend
-npx.cmd playwright install chromium
-npm.cmd run test:e2e
-```
-
 ## Three-Tier Licensing & Generated Annotation Files Notice
 
 ### 1. This repository’s source code
@@ -118,14 +139,14 @@ The studio’s source code is released under the [MIT License](LICENSE). Third-p
 - **Human annotations.** Human-created annotations in `labels/<stem>.txt` and `annotations/<stem>.json` belong to the annotating user or institution. JSON records each tooth’s provenance and review state (`source_type`, `is_from_mock`, `review_status`) and the file’s `annotation_schema_version`.
 - **Derived masks.** Treat `masks/<stem>_fdi.png` generated with SegmentAnyTooth pretrained weights as inheriting the weights’ non-commercial restrictions. For masks generated by an independently licensed model, follow that model’s terms.
 
-## Design documents
+## Development, architecture and testing
 
-[Design system](DESIGN.md) · [UI redesign plan](UI_REDESIGN_PLAN.md)
+[Architecture](docs/ARCHITECTURE.md) · [技術架構](docs/ARCHITECTURE.zh-TW.md) · [Design](DESIGN.md) · [UI plan](UI_REDESIGN_PLAN.md)
 
-### Phase 2 batch review
-
-Researchers can start a dataset batch in **AI 預標註**, inspect the latest 20 jobs, resume interrupted work and retry failed images. Run one backend process per SQLite database. Startup marks interrupted jobs as cancelled. Resume unfinished images before retrying failures. Force reruns preserve confirmed, corrected, manual and clinically linked teeth.
-
-Clinicians can toggle **待審查佇列** and use **Shift + ]** to find the next pending image. The dataset, image and queue toggle restore automatically. **A** accepts the selected AI number. **Delete** rejects an AI prediction, which can be restored in the inspector. **確認全圖 AI 牙位** accepts valid pending numbers only. **完成本圖並下一張** marks the image reviewed. Neither action assigns findings. **批次判讀** requires explicit confirmation and only fills unassessed findings for present teeth with confirmed numbering.
-
-Run the isolated mock workflow from `frontend` with `npm run test:e2e -- --config playwright.throughput.config.ts` with ports 8000 and 5173 free. Screenshots are written under `test-results`.
+```powershell
+$python = if (Test-Path '.\.venv\Scripts\python.exe') { '.\.venv\Scripts\python.exe' } else { '.\backend\.venv\Scripts\python.exe' }
+& $python -m pytest backend\tests
+npm.cmd --prefix frontend run typecheck
+npm.cmd --prefix frontend test
+npm.cmd --prefix frontend run build
+```

@@ -2,13 +2,79 @@
 
 # AI 輔助牙科影像標註工作站
 
-[醫師速查指南](docs/CLINICIAN_GUIDE.zh-TW.md) · 初次設定後，雙擊專案根目錄的 **Start_Dental_Studio.bat**，等待瀏覽器自動開啟。標註時請保持命令提示字元視窗開啟。儲存和批次工作完成後，關閉該視窗（右上角 X）或按 Ctrl+C，前後端服務會自動停止，不會殘留背景程序。啟動失敗時請查看 `data/logs/`。
+[醫師速查指南](docs/CLINICIAN_GUIDE.zh-TW.md) · [Architecture](docs/ARCHITECTURE.md) · [技術架構](docs/ARCHITECTURE.zh-TW.md)
 
 在 Windows 本機整理口內照片。從匯入資料集、依 FDI 牙位逐顆複核，到將病灶區域連結至相關牙齒，最後匯出研究用標註。
 
 > **研究用途與非診斷聲明** — 本軟體僅供研究與資料集標註，**並非臨床診斷醫療器材**，亦不提供醫療建議。
 
-## 標註流程
+## 全新 Windows 電腦的環境需求
+
+請在 Windows 11 安裝 Git、含 `py` 啟動器的 Python 3.11、Node.js 24 與 npm 11。選用 NVIDIA GPU 可加速真實推論。
+
+## 安裝步驟
+
+在 PowerShell 複製專案，後續指令均在專案根目錄執行。
+
+```powershell
+git clone https://github.com/ZhongSheng-dev/dental-annotation-studio.git
+cd dental-annotation-studio
+```
+
+### 1. 安裝前端相依套件
+
+```powershell
+npm.cmd --prefix frontend ci
+```
+
+### 2. 建立後端虛擬環境並安裝套件
+
+```powershell
+.\scripts\setup_windows.ps1
+```
+
+首次安裝會建立 `.venv`，依 `backend/requirements.txt` 從 PyPI 安裝 CPU 版 PyTorch 等套件。若 `.venv` 或 `backend\.venv` 已有 Python，安裝程式會跳過套件安裝。啟動時優先使用 `.venv`。
+
+### 3. 選用 NVIDIA GPU 加速
+
+若驅動程式支援 CUDA 13.0，可從 [PyTorch 套件庫](https://download.pytorch.org/whl/cu130) 安裝 GPU 版。
+
+```powershell
+$python = if (Test-Path '.\.venv\Scripts\python.exe') { '.\.venv\Scripts\python.exe' } else { '.\backend\.venv\Scripts\python.exe' }
+& $python -m pip install --force-reinstall --no-deps torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cu130
+& $python -c "import torch; print(torch.cuda.is_available())"
+```
+
+## FDI 牙齒分割模型權重（未隨附）
+
+手動標註、資料集匯入與匯出、Mock Mode 模擬模式均**不需權重**。
+
+本專案**未附 SegmentAnyTooth FDI 權重**。非商業授權禁止在未取得計畫主持人事先書面許可的情況下重新散布權重。請先閱讀 [授權協議](https://github.com/thangngoc89/SegmentAnyTooth/blob/main/SegmentAnyTooth_license_agreement.pdf)，並向 [SegmentAnyTooth](https://github.com/thangngoc89/SegmentAnyTooth) 申請取得檔案。
+
+請引用 [SegmentAnyTooth 論文](https://doi.org/10.1016/j.jds.2025.01.003) 並致謝 Dr. Khoa D. Nguyen and Assoc. Prof. Ding-Han Wang, Department of Dentistry, National Yang Ming Chiao Tung University.
+
+```text
+segmentanytooth_vit_tiny.pt
+segmentanytooth_yolo11_front.pt
+segmentanytooth_yolo11_lower.pt
+segmentanytooth_yolo11_right.pt
+segmentanytooth_yolo11_upper.pt
+```
+
+`right` 模型也用於水平翻轉後的 `left` 視角。
+
+- **A（建議）** 將五個檔案直接放入根目錄的 `weights/`，即 `<repo>/weights/segmentanytooth_*.pt`。
+- **B（自訂資料夾）** 將五個檔案集中存放於任一本機資料夾。在根目錄複製 `.env.example` 為 `.env`，設定 `SEGMENTANYTOOTH_WEIGHT_DIR=<path-to-folder>`。相對路徑以專案根目錄為準。
+
+若已設定 `SEGMENTANYTOOTH_WEIGHT_DIR`，此設定優先。未設定時，若 `weights/` 缺少 `segmentanytooth_vit_tiny.pt`，工作站會嘗試使用既有的 `D:\SegmentAnyTooth\weight`。
+
+## 啟動與停止
+
+雙擊根目錄的 **Start_Dental_Studio.bat**。標註期間請保持主控台開啟。儲存與批次作業完成後，關閉視窗（X）或按 **Ctrl+C** 即可停止後端（`127.0.0.1:8000`）、[前端](http://127.0.0.1:5173) 及其所有子程序。若啟動失敗，請查看 `data/logs/`。
+
+開發時可在兩個 PowerShell 視窗分別執行 `.\scripts\start_backend.ps1` 與 `.\scripts\start_frontend.ps1`，各自按 Ctrl+C 停止。
+
+## 標註、審查與匯出
 
 ### 1. 匯入與檢視影像
 
@@ -33,7 +99,13 @@
 | **Enter** | 前進至下一顆，保留未填項目 |
 | **C** / **G** | 將齲齒／牙齦炎標為陽性。搭配 **Shift** 則標為陰性。 |
 
-### 3. 連結病灶與匯出標註
+### 3. 批次 AI 與待審查佇列
+
+在 **AI 預標註** 啟動資料集批次推論。中斷後先繼續未完成項目，再重試失敗影像。
+
+開啟 **待審查佇列**，按 **Shift + ]** 前往下一張待審影像。重新開啟會自動還原資料集、影像與佇列篩選。按 **A** 接受選取的 AI 牙位，**Delete** 拒絕 AI 預測，可從右側清單還原。**確認全圖 AI 牙位** 只確認有效且未審查的 AI 牙位。**完成本圖並下一張** 只變更影像審閱狀態。兩者都不補填病症。**批次判讀** 需另行確認，僅套用於已確認牙位、存在且該病症尚未評估的牙齒。
+
+### 4. 連結病灶與匯出標註
 
 可直接記錄單顆牙的發現，或依原圖座標框選病灶。系統根據空間位置建議相關牙位，供人工確認。若牙齦區域橫跨多顆牙，可同時連結至這些牙位。工作站支援復原與重做，並以本機 SQLite 儲存資料、檢查編輯衝突及保留異動紀錄。
 
@@ -43,7 +115,7 @@
 
 同一受試者的所有視角請填相同代碼並分到同一組。匯出前檢查類別編號、略過原因與訓練警告。
 
-匯入時可讀取 images 旁的 yolo 資料夾。請手動將 valid 指派為 val，空檔或缺檔均須覆核。解壓縮後，將 `data.yaml` 絕對路徑傳給 Ultralytics。訓練 ZIP 含敏感影像，請妥善保管。
+匯入時可讀取 `images/` 旁的 `yolo/` 資料夾。請手動將 valid 指派為 val，空檔或缺檔均須覆核。解壓縮後，將 `data.yaml` 絕對路徑傳給 Ultralytics。訓練 ZIP 含敏感影像，請妥善保管。
 
 ## 介面預覽
 
@@ -52,57 +124,6 @@
 ![Dual-canvas workstation / 雙畫布工作站 1920×1080](docs/images/studio-preview-1920x1080.png)
 
 ![Laptop layout / 筆電版面 1366×768](docs/images/studio-preview-1366x768.png)
-
-## Windows 安裝與啟動
-
-建議使用 Windows 11、含啟動器（`py`）的 Python 3.11、Node.js 24 與 npm 11。在專案根目錄開啟 PowerShell。[setup_windows.ps1](scripts/setup_windows.ps1) 會檢查 Vite，因此請先安裝前端套件。
-
-```powershell
-npm.cmd --prefix frontend ci
-.\scripts\setup_windows.ps1
-```
-
-若 `.venv` 與 `backend\.venv` 都沒有 Python 執行檔，安裝腳本才會建立根目錄下的 `.venv` 並安裝後端相依套件。啟動時優先使用根目錄的環境。
-
-**選用真實推論時**，請向 [SegmentAnyTooth](https://github.com/thangngoc89/SegmentAnyTooth) 另行取得權重。參照根目錄的 [`.env.example`](.env.example) 建立本機 `.env`，將 `SEGMENTANYTOOTH_WEIGHT_DIR` 設為存放 `segmentanytooth_vit_tiny.pt` 及四個 `segmentanytooth_yolo11_<view>.pt` 檔案（`upper`、`lower`、`front`、`right`）的資料夾。手動標註與模擬模式均無須權重。
-
-執行 [Start_Dental_Studio.bat](Start_Dental_Studio.bat) 啟動 FastAPI 後端（`127.0.0.1:8000`）與 React/Vite 前端。健康檢查通過後，瀏覽器會自動開啟[本機工作站](http://127.0.0.1:5173)。
-
-```powershell
-.\Start_Dental_Studio.bat
-```
-
-如需分開查看服務紀錄，請在兩個 PowerShell 視窗分別執行 [start_backend.ps1](scripts/start_backend.ps1) 與 [start_frontend.ps1](scripts/start_frontend.ps1)，每個視窗執行一行。
-
-```powershell
-.\scripts\start_backend.ps1
-.\scripts\start_frontend.ps1
-```
-
-## 測試與建置
-
-```powershell
-$python = if (Test-Path '.\.venv\Scripts\python.exe') { '.\.venv\Scripts\python.exe' } else { '.\backend\.venv\Scripts\python.exe' }
-& $python -m pytest backend\tests
-npm.cmd --prefix frontend run typecheck
-npm.cmd --prefix frontend test
-npm.cmd --prefix frontend run build
-```
-
-執行 Playwright 前，請先停止平常使用的 API 服務。另開 PowerShell 視窗，以獨立資料目錄啟動測試後端。
-
-```powershell
-$env:DATA_DIR = 'data\e2e'
-.\scripts\start_backend.ps1
-```
-
-在第二個視窗從專案根目錄執行下列指令。Playwright 會啟動前端或沿用現有服務。
-
-```powershell
-Set-Location frontend
-npx.cmd playwright install chromium
-npm.cmd run test:e2e
-```
 
 ## 三層授權與產生的標註檔案說明
 
@@ -120,12 +141,14 @@ npm.cmd run test:e2e
 - **人工標註**：`labels/<stem>.txt` 與 `annotations/<stem>.json` 中的人工標註歸標註者或其所屬機構所有。JSON 記錄每顆牙的標註來源、是否為模擬資料及複核狀態（`source_type`、`is_from_mock`、`review_status`），以及檔案的標註結構版本（`annotation_schema_version`）。
 - **衍生遮罩**：使用 SegmentAnyTooth 預訓練權重產生的 `masks/<stem>_fdi.png`，請比照權重的非商業使用限制處理。若由另有獨立授權的模型產生，則依該模型的條款辦理。
 
-## 設計文件
+## 開發、架構與測試
 
-[設計系統](DESIGN.md) · [介面改版計畫](UI_REDESIGN_PLAN.md)
+[Architecture](docs/ARCHITECTURE.md) · [技術架構](docs/ARCHITECTURE.zh-TW.md) · [Design](DESIGN.md) · [UI plan](UI_REDESIGN_PLAN.md)
 
-### 第二階段批次審查
-
-研究人員可在 **AI 預標註** 查看最近 20 筆批次。每個 SQLite 資料庫僅啟動一個後端程序。重新啟動後，中斷批次標示為 cancelled，請先繼續未完成項目，再重試失敗影像。強制重跑會保留手動、已確認、已更正或已關聯臨床紀錄的牙齒。
-
-開啟 **待審查佇列**，按 **Shift + ]** 前往下一張待審影像。重新開啟會自動還原資料集、影像與佇列篩選。按 **A** 接受選取的 AI 牙位，**Delete** 拒絕 AI 預測，可從右側清單還原。**確認全圖 AI 牙位** 只確認有效且未審查的 AI 牙位。**完成本圖並下一張** 只變更影像審閱狀態。兩者都不補填病症。**批次判讀** 需另行確認，僅套用於已確認牙位、存在且該病症尚未評估的牙齒。
+```powershell
+$python = if (Test-Path '.\.venv\Scripts\python.exe') { '.\.venv\Scripts\python.exe' } else { '.\backend\.venv\Scripts\python.exe' }
+& $python -m pytest backend\tests
+npm.cmd --prefix frontend run typecheck
+npm.cmd --prefix frontend test
+npm.cmd --prefix frontend run build
+```
