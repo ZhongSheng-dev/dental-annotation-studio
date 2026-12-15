@@ -50,3 +50,7 @@ class BatchFinding(Edit):
     confirmed: Literal[True]
     lesion_type: Kind
     status: Literal["negative", "positive", "uncertain", "unobservable"]
+
+
+class ClassReview(Edit):
+    status: Status

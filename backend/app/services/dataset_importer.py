@@ -62,6 +62,9 @@ def sources(path, root, index, unique):
             if part.lower() == "images":
                 choices.insert(0, root.joinpath(*relative.parts[:i], folder,
                                              *relative.parts[i+1:-1], filename))
+                if folder == "labels":
+                    choices.append(root.joinpath(*relative.parts[:i], "yolo",
+                                                 *relative.parts[i+1:-1], filename))
         shared = root / folder / filename
         if unique:
             choices.append(shared)

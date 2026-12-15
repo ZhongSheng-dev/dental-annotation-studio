@@ -209,7 +209,7 @@ export function KonvaImagePane({
     const {x,y} = stagePointerToImageCoords(pointer(e),v)
     return hitTestMasks(x,y,s.masks,i!.teeth)
   }
-  const gesture = useRef<{ start: Point; pan: boolean; view: typeof v } | null>(null)
+  const gesture = useRef<{ start: Point; pan: boolean; moved: boolean; pick: boolean; view: typeof v } | null>(null)
   const [draft, setDraft] = useState<Box | null>(null)
 
   useLayoutEffect(() => {
@@ -222,16 +222,18 @@ export function KonvaImagePane({
 
   function move(e: Konva.KonvaEventObject<MouseEvent>) {
     const g = gesture.current
-    if (!hidden && !g && i && s.mode==='quick' && !s.space && e.target===e.target.getStage()) {
+    if (!s.loading && !hidden && !g && i && s.mode==='quick' && !s.space && e.target===e.target.getStage()) {
       const hoveredId = hits(e)[0]?.id
       if (hoveredId!==s.hoveredId) setStudio({hoveredId})
     }
     if (!g || !i) return null
     const p = pointer(e)
+    g.moved ||= Math.hypot(p.x-g.start.x,p.y-g.start.y) >= 4
     if (g.pan) {
       setStudio({ view: pan(g.view, { x: p.x - g.start.x, y: p.y - g.start.y }) })
       return null
     }
+    if (g.pick) return null
     const box = clampBox(
       stagePointerToImageCoords(g.start, g.view),
       stagePointerToImageCoords(p, g.view),
@@ -242,9 +244,16 @@ export function KonvaImagePane({
   }
 
   function finish(e: Konva.KonvaEventObject<MouseEvent>) {
+    const g = gesture.current
     const b = move(e)
     gesture.current = null
     setDraft(null)
+    if (g?.pick && !g.pan && !g.moved && e.evt.button === 0 && !s.loading) {
+      const candidates = hits(e)
+      setStudio({ selected: candidates.length===1 ? candidates[0].id : undefined,
+        overlapCandidates: candidates.length>1 ? candidates : [] })
+      return
+    }
     if (!b || Math.min(b.bbox_x2 - b.bbox_x1, b.bbox_y2 - b.bbox_y1) * v.scale < 3) return
     const t = tooth(s)
     if (s.mode === 'manual') {
@@ -280,7 +289,7 @@ export function KonvaImagePane({
       className="flex flex-col bg-surface-well min-h-0 min-w-0"
       data-testid={left ? 'canvas-original' : 'canvas-overlay'}
       data-mask-count={overlay?s.masks.length:0} data-fdi-count={badges.size}
-      data-scale={v.scale} data-x={v.x} data-y={v.y}
+      data-selected={s.selected ?? ''} data-scale={v.scale} data-x={v.x} data-y={v.y}
       data-hidden={hidden} data-ready={!!bitmap}
     >
       <div className="caption">{left || hidden ? '原始影像' : '標註疊圖'}</div>
@@ -311,16 +320,10 @@ export function KonvaImagePane({
               }
             }}
             onMouseDown={(e) => {
-              if (e.evt.button === 2 || e.target !== e.target.getStage()) return
+              if (s.loading || e.evt.button > 1 || e.target !== e.target.getStage()) return
               const drag = s.space || e.evt.button === 1
-              if (!drag && hidden) return
-              if (!drag && s.mode === 'quick') {
-                const candidates = hits(e)
-                setStudio({ selected: candidates.length===1 ? candidates[0].id : undefined,
-                  overlapCandidates: candidates.length>1 ? candidates : [] })
-                return
-              }
-              gesture.current = { start: pointer(e), pan: drag, view: v }
+              gesture.current = { start: pointer(e), pan: drag, view: v, moved: false,
+                pick: left || hidden || s.mode === 'quick' }
             }}
             onMouseMove={move}
             onMouseUp={finish}

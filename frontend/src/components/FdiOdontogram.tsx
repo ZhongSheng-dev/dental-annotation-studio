@@ -5,7 +5,7 @@ import { useStudioStore, tooth } from '../store/useStudioStore'
 export function FdiOdontogram({ change, close }: { change: boolean; close: () => void }) {
   const s = useStudioStore()
   const current = change ? tooth(s) : undefined
-  const fdi = current?.confirmed_fdi
+  const fdi = current?.confirmed_fdi ?? current?.predicted_fdi
   const [mode, setMode] = useState(fdi != null && fdi >= 51 ? 'deciduous' : 'permanent')
   const selected = s.catalog.find(x => x.fdi === fdi)
   function assign(n: number) {
@@ -38,7 +38,7 @@ export function FdiOdontogram({ change, close }: { change: boolean; close: () =>
             return <button key={n} data-testid={'odontogram-tooth-' + n} data-state={state}
               className={col === row.length / 2 ? 'ml-5' : ''}
               title={`FDI ${n} ${entry?.zh_tw ?? ''} ${entry?.en ?? ''} ${state}`}
-              aria-pressed={current?.confirmed_fdi === n} onClick={() => assign(n)}>{n}</button>
+              aria-pressed={fdi === n} onClick={() => assign(n)}>{n}</button>
           })}
         </div>)}
       <p className="mt-5 text-ink-secondary">選取牙位：{fdi ?? '未選取'} {selected && <>· {selected.zh_tw}　{selected.en}</>}</p>

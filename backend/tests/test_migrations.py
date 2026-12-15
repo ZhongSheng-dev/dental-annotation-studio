@@ -47,10 +47,17 @@ def test_upgrade_with_links(settings):
                              "VALUES ('l','i','t','caries','tooth_level_only','positive',1,0)")
         conn.exec_driver_sql("INSERT INTO lesion_tooth_relations VALUES ('l','t','r')")
         command.upgrade(config, "0002")
+        conn.exec_driver_sql("INSERT INTO image_class_reviews (id,image_id,class_name,status) "
+                             "VALUES ('a','i','caries','positive'), ('b','i','caries','negative')")
         assert "inference_jobs" not in inspect(conn).get_table_names()
     migrate(engine)
     with engine.begin() as conn:
-        assert conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar()=="0003"
+        assert conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar()=="0004"
+        assert conn.exec_driver_sql("SELECT status FROM image_class_reviews").all()==[("unreviewed",)]
+        config.attributes["connection"] = conn
+        command.downgrade(config, "0003")
+        assert "review_status" not in {c["name"] for c in inspect(conn).get_columns("imported_annotations")}
+        command.upgrade(config, "head")
         assert conn.exec_driver_sql("PRAGMA foreign_key_check").all()==[]
         assert conn.exec_driver_sql("SELECT * FROM lesion_tooth_relations").all()==[("l","t","r")]
         with pytest.raises(IntegrityError):

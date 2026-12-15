@@ -2,7 +2,7 @@
 
 # AI 輔助牙科影像標註工作站
 
-[醫師速查指南](docs/CLINICIAN_GUIDE.zh-TW.md) · 初次設定後雙擊 `scripts/start_studio.bat`。等儲存與批次工作結束後，雙擊 `scripts/stop_studio.bat` 關閉服務。啟動紀錄位於 `data/logs/`。
+[醫師速查指南](docs/CLINICIAN_GUIDE.zh-TW.md) · 初次設定後，雙擊專案根目錄的 **Start_Dental_Studio.bat**，等待瀏覽器自動開啟。標註時請保持命令提示字元視窗開啟。儲存和批次工作完成後，關閉該視窗（右上角 X）或按 Ctrl+C，前後端服務會自動停止，不會殘留背景程序。啟動失敗時請查看 `data/logs/`。
 
 在 Windows 本機整理口內照片。從匯入資料集、依 FDI 牙位逐顆複核，到將病灶區域連結至相關牙齒，最後匯出研究用標註。
 
@@ -37,15 +37,13 @@
 
 可直接記錄單顆牙的發現，或依原圖座標框選病灶。系統根據空間位置建議相關牙位，供人工確認。若牙齦區域橫跨多顆牙，可同時連結至這些牙位。工作站支援復原與重做，並以本機 SQLite 儲存資料、檢查編輯衝突及保留異動紀錄。
 
-開啟 **匯出** 即可預覽目前影像的標註並下載資料集 ZIP。預設排除模擬及尚未複核的 AI 牙齒紀錄。各影像的匯出檔以相同的主檔名對應。
+在雙畫布原圖或「顯示原圖」中點選牙齒，重疊時從候選清單選取。選取不會修改標註。
 
-| 路徑 | 內容 |
-| --- | --- |
-| `annotations/<stem>.json` | 影像資訊、牙齒紀錄、缺牙牙位、病灶及關聯牙位 |
-| `labels/<stem>.txt` | 符合匯出條件的 YOLO 標註框。僅有牙齒層級的紀錄不會產生標註框。 |
-| `masks/<stem>_fdi.png` | 選用的 FDI 遮罩，僅納入實際存在、牙位已確認且遮罩已複核的牙齒，排除模擬遮罩 |
+**標註備份**保留草稿、來源標註、類別覆核與選用的 FDI 遮罩。**YOLO11 訓練匯出**可單獨訓練齲齒、牙齦炎、牙周病，或自選混合（含殘根）。請逐圖覆核每個目標類別，陽性須有病灶或牙齦區域框，陰性須明確確認。任一目標未完成就略過整張圖。混合匯出保留重疊框，單類只輸出該類。其他病灶陽性時，已確認陰性的目標仍可單獨輸出空標籤。
 
-訓練 YOLO11 前請先設定受試者代碼與資料分組。解壓縮後，將 `data.yaml` 的絕對路徑傳給 Ultralytics。符合條件的影像與標籤分別放在 `images/<split>/`、`labels/<split>/`，請確認 train、val 都有樣本。測試組會鎖定，未分組的標籤只供查閱，模擬影像不進入訓練資料夾。ZIP 含影像，請依敏感資料規範保管。
+同一受試者的所有視角請填相同代碼並分到同一組。匯出前檢查類別編號、略過原因與訓練警告。
+
+匯入時可讀取 images 旁的 yolo 資料夾。請手動將 valid 指派為 val，空檔或缺檔均須覆核。解壓縮後，將 `data.yaml` 絕對路徑傳給 Ultralytics。訓練 ZIP 含敏感影像，請妥善保管。
 
 ## 介面預覽
 
@@ -68,10 +66,10 @@ npm.cmd --prefix frontend ci
 
 **選用真實推論時**，請向 [SegmentAnyTooth](https://github.com/thangngoc89/SegmentAnyTooth) 另行取得權重。參照根目錄的 [`.env.example`](.env.example) 建立本機 `.env`，將 `SEGMENTANYTOOTH_WEIGHT_DIR` 設為存放 `segmentanytooth_vit_tiny.pt` 及四個 `segmentanytooth_yolo11_<view>.pt` 檔案（`upper`、`lower`、`front`、`right`）的資料夾。手動標註與模擬模式均無須權重。
 
-執行 [start_studio.bat](scripts/start_studio.bat) 啟動 FastAPI 後端（`127.0.0.1:8000`）與 React/Vite 前端。健康檢查通過後，瀏覽器會自動開啟[本機工作站](http://127.0.0.1:5173)。
+執行 [Start_Dental_Studio.bat](Start_Dental_Studio.bat) 啟動 FastAPI 後端（`127.0.0.1:8000`）與 React/Vite 前端。健康檢查通過後，瀏覽器會自動開啟[本機工作站](http://127.0.0.1:5173)。
 
 ```powershell
-.\scripts\start_studio.bat
+.\Start_Dental_Studio.bat
 ```
 
 如需分開查看服務紀錄，請在兩個 PowerShell 視窗分別執行 [start_backend.ps1](scripts/start_backend.ps1) 與 [start_frontend.ps1](scripts/start_frontend.ps1)，每個視窗執行一行。

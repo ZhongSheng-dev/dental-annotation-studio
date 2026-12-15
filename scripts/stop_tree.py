@@ -3,13 +3,19 @@ import sys
 
 import psutil
 
-root = psutil.Process(int(sys.argv[1]))
-children = root.children(recursive=True)
+try:
+    root = psutil.Process(int(sys.argv[1]))
+    children = root.children(recursive=True)
+except psutil.NoSuchProcess:
+    # The foreground supervisor stops the peer as soon as one service exits.
+    sys.exit(0)
 for process in reversed(children):
     try:
         if process.name() != "conhost.exe":
             process.terminate()
     except psutil.NoSuchProcess:
         pass
-if root.is_running():
+try:
     root.terminate()
+except psutil.NoSuchProcess:
+    pass

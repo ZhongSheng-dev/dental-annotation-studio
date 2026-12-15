@@ -1,4 +1,4 @@
-import type {InferenceStatus,InferenceOptions,BatchOptions,RunResponse,InferenceJob,MaskEntry,Identity,ExportPreview,ExportOptions,ExportResponse,Health,Entry,Dataset,ImageDetail,ImageSummary,Metadata,Imported,Audit,Changes,ToothRow,Lesion} from '../types/studio'
+import type {ExportMode,ExportSummary,Status,InferenceStatus,InferenceOptions,BatchOptions,RunResponse,InferenceJob,MaskEntry,Identity,ExportPreview,ExportOptions,ExportResponse,Health,Entry,Dataset,ImageDetail,ImageSummary,Metadata,Imported,Audit,Changes,ToothRow,Lesion} from '../types/studio'
 export const root='/api/v1'
 async function request<T>(path:string,method='GET',data?:object):Promise<T>{
  const form=data instanceof FormData
@@ -9,6 +9,11 @@ async function request<T>(path:string,method='GET',data?:object):Promise<T>{
   throw Error(detail?.current_version?'版本衝突，請重新載入影像':typeof detail==='string'?detail:JSON.stringify(detail??'無法連線至後端 '+r.status))
  }
  return result
+}
+function exportQuery(mode:ExportMode,classes?:string[]){
+ const query=new URLSearchParams({export_mode:mode})
+ classes?.forEach(c=>query.append('target_classes',c))
+ return query.toString()
 }
 export const api={
  inferenceStatus:()=>request<InferenceStatus>('/system/inference-status'),
@@ -23,7 +28,10 @@ export const api={
  cancelJob:(id:string)=>request<InferenceJob>('/inference/jobs/'+id+'/cancel','POST'),
  masks:(id:string)=>request<{image_id:string;width:number;height:number;masks:MaskEntry[]}>('/images/'+id+'/masks'),
  hitTest:(id:string,x:number,y:number)=>request<{image_id:string;hits:(Identity & {hit_source:'mask'|'bbox';area:number})[]}>('/images/'+id+'/hit-test','POST',{x,y}),
- exportLabel:(id:string,whole=false)=>request<ExportPreview>('/images/'+id+'/export-label?include_whole_tooth='+whole),
+ reviewClass:(id:string,kind:string,status:Status)=>request<ImageDetail>('/images/'+id+'/class-reviews/'+kind,'PUT',{status}),
+ resolveSource:(id:string,key:string,action:'adopt'|'reject')=>request<ImageDetail>('/images/'+id+'/imported-annotations/'+key+'/'+action,'POST'),
+ exportLabel:(id:string,mode:ExportMode,classes?:string[])=>request<ExportPreview>('/images/'+id+'/export-label?'+exportQuery(mode,classes)),
+ exportSummary:(id:string,mode:ExportMode,classes?:string[])=>request<ExportSummary>('/datasets/'+id+'/export/preview?'+exportQuery(mode,classes)),
  exportPerImage:(id:string,opts:ExportOptions)=>request<ExportResponse>('/datasets/'+id+'/export/per-image','POST',opts),
  async download(id:string){
   const response=await fetch(root+'/exports/'+id+'/download')

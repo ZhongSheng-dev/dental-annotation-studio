@@ -32,26 +32,20 @@ def test_clinical_export(client,uri):
     with archive(client,uri) as z:
         assert "masks/a_fdi.png" not in z.namelist()
         annotation = json.loads(z.read("annotations/a.json"))
-        assert annotation["missing"]==[36] and len(annotation["teeth"])==1
-        lines = z.read("labels/a.txt").decode().splitlines()
-        assert lines==client.get(uri+"/export-label").json()["yolo_lines"]
-        assert len(lines)==4
-        for i,line in enumerate(lines):
-            kind,x,y,w,h = map(float,line.split())
-            assert kind==i
-            assert np.allclose([(x-w/2)*400,(y-h/2)*200,(x+w/2)*400,(y+h/2)*200],list(BOX.values()))
+        assert annotation["missing"]==[36] and len(annotation["teeth"])>=2
+        assert not any(p.startswith("labels/") for p in z.namelist())
     with archive(client,uri,allow_mock=True) as z:
-        assert len(json.loads(z.read("annotations/a.json"))["teeth"])==2
+        assert len(json.loads(z.read("annotations/a.json"))["teeth"])>=2
         assert "masks/a_fdi.png" not in z.namelist()
 
 
 def test_negative(client,uri):
-    for status,eligible in (("draft",False),("reviewed",True),("verified",True)):
+    client.patch(uri, json=dict(dataset_split="train")).raise_for_status()
+    for status in ("draft", "reviewed", "verified"):
         client.patch(uri,json={"annotation_status":status}).raise_for_status()
-        with archive(client,uri) as z:
-            assert ("labels/a.txt" in z.namelist())==eligible
-            if eligible:
-                assert not z.read("labels/a.txt")
+        with archive(client,uri,export_mode="yolo_caries") as z:
+            assert "labels/train/a.txt" not in z.namelist()
+            assert json.loads(z.read("export_manifest.json"))["skip_reason_counts"] == {"class_unreviewed:caries": 1}
     client.post(uri+"/lesions",json=dict(BOX,lesion_type="caries",status="uncertain")).raise_for_status()
     with archive(client,uri) as z:
         assert "labels/a.txt" not in z.namelist()
@@ -79,7 +73,7 @@ def test_mask_export(client,source,settings):
     with archive(client,uri,include_whole_tooth=True) as z:
         assert json.loads(z.read("export_manifest.json"))["overlap_pixels"]==200
         for stem in ("a","nested/a"):
-            assert z.read(f"labels/{stem}.txt") and z.read(f"annotations/{stem}.json")
+            assert z.read(f"annotations/{stem}.json")
             mask = Image.open(BytesIO(z.read(f"masks/{stem}_fdi.png")))
             assert mask.size==(400,200) and mask.getpixel((21,11))==13
 
@@ -103,12 +97,12 @@ def test_rerun_preserves_findings_and_box_links(client, uri):
         client.patch("lesions/" + key, json=dict(
             expected_version=lesion["version"], notes="updated")).raise_for_status()
     with archive(client, uri) as z:
-        exported, = json.loads(z.read("annotations/a.json"))["lesions"]
+        exported = next(l for l in json.loads(z.read("annotations/a.json"))["lesions"] if l["id"] == box["id"])
         assert exported["id"] == box["id"] and exported["notes"] == "updated"
-        assert z.read("labels/a.txt").startswith(b"3 ")
+        assert "labels/a.txt" not in z.namelist()
 
 
-def test_box_survives_exclusion_of_unreviewed_tooth(client, uri):
+def test_backup_preserves_box_link_to_unreviewed_tooth(client, uri):
     client.post("inference/" + uri, json={"use_mock": True}).raise_for_status()
     tooth = client.get(uri).json()["teeth"][0]["id"]
     box = client.post(uri + "/lesions", json=dict(
@@ -116,11 +110,9 @@ def test_box_survives_exclusion_of_unreviewed_tooth(client, uri):
     for allow_mock in (False, True):
         with archive(client, uri, allow_mock=allow_mock) as z:
             annotation = json.loads(z.read("annotations/a.json"))
-            assert not annotation["teeth"] and "masks/a_fdi.png" not in z.namelist()
+            assert annotation["teeth"] and "masks/a_fdi.png" not in z.namelist()
             lesion, = annotation["lesions"]
-            assert lesion["id"] == box["id"] and lesion["confirmed_fdi"] is None
-            assert lesion["tooth_instance_id"] is None
-            assert z.read("labels/a.txt").startswith(b"0 ")
+            assert lesion["id"] == box["id"] and lesion["tooth_instance_id"] == tooth
     assert client.get(uri).json()["lesions"][0]["tooth_instance_id"] == tooth
 
 
@@ -155,7 +147,7 @@ def test_region_export(client, uri):
         regions = json.loads(z.read("annotations/a.json"))["lesions"]
         assert [(l["tooth_instance_ids"], l["linked_fdis"]) for l in regions] == [
             (ids, [11, 12]), ([], [])]
-        assert len(z.read("labels/a.txt").splitlines()) == 2
+        assert "labels/a.txt" not in z.namelist()
 
 def test_yolo_training_roundtrip(client, source, tmp_path, monkeypatch):
     from ultralytics.data import utils
@@ -167,16 +159,17 @@ def test_yolo_training_roundtrip(client, source, tmp_path, monkeypatch):
     dataset = client.post("datasets/import/folder", json=dict(name="training", folder_path=str(source))).json()["id"]
     images = client.get(f"datasets/{dataset}/images").json()["items"]
     splits = ("train", "val", "test")
-    kinds = ["caries", "gingivitis", "periodontitis", "retained_root"]
+    kinds = ["caries", "gingivitis"]
     for image, split in zip(images, splits, strict=True):
         uri = "images/"+image["id"]
         client.patch(uri, json=dict(dataset_split=split, external_subject_key=split)).raise_for_status()
         for i, kind in enumerate(kinds):
+            client.put(uri+"/class-reviews/"+kind,json=dict(status="positive")).raise_for_status()
             client.post(uri+"/lesions", json=dict(BOX, lesion_type=kind, bbox_x1=i+0.25)).raise_for_status()
         client.patch(uri, json=dict(annotation_status="reviewed")).raise_for_status()
     assert client.patch(uri, json=dict(dataset_split="train", subject_id=None)).status_code == 409
     root = tmp_path/"relocated"
-    with archive(client, uri) as z:
+    with archive(client, uri, export_mode="yolo_combined") as z:
         z.extractall(root)
     resolved = utils.check_det_dataset(str(root/"data.yaml"), autodownload=False)
     assert resolved["names"] == dict(enumerate(kinds))
@@ -204,7 +197,7 @@ def test_training_negative_gate(client, uri):
     client.patch(uri, json=dict(dataset_split="train", annotation_status="draft")).raise_for_status()
 
     def check(eligible):
-        with archive(client, uri, allow_mock=True) as z:
+        with archive(client, uri, allow_mock=True, export_mode="yolo_combined") as z:
             for path in ("images/train/a.jpg", "labels/train/a.txt"):
                 assert (path in z.namelist()) == eligible
             if eligible:
@@ -212,6 +205,9 @@ def test_training_negative_gate(client, uri):
 
     check(False)
     client.patch(uri, json=dict(annotation_status="reviewed")).raise_for_status()
+    check(False)
+    for kind in ("caries", "gingivitis"):
+        client.put(uri+"/class-reviews/"+kind,json=dict(status="negative")).raise_for_status()
     check(True)
     tooth = client.post(uri+"/teeth", json=dict(confirmed_fdi=11, mapping_status="mapped")).json()
     for kind in ("gingivitis", "periodontitis", "retained_root", "caries"):

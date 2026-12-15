@@ -1,3 +1,4 @@
+import { api } from '../api/client'
 import { useState } from 'react'
 import { Plus, Trash2, SlidersHorizontal } from 'lucide-react'
 import { Sheet } from './Sheet'
@@ -22,6 +23,7 @@ export function RightInspector() {
 
   const [condition,choose]=useState<typeof kinds[number]>('caries')
   const [result,rate]=useState<typeof statuses[number]>('negative')
+  const [expanded,expand] = useState(false)
   const [panel, open] = useState('')
   const close = () => open('')
 
@@ -40,6 +42,7 @@ export function RightInspector() {
       {hint && '建議 '}{displayFdi(x)==='—' ? '#'+(i!.teeth.indexOf(x)+1) : displayFdi(x)}
     </button>
   }
+  const pending = i?.imported_annotations.filter(a=>a.review_status==='pending') ?? []
   const records = [
     ...(i?.teeth ?? []),
     ...(i?.lesions.filter((x) => x.granularity !== 'tooth_level_only') ?? []),
@@ -48,7 +51,10 @@ export function RightInspector() {
   return (
     <aside className="review w-[310px] shrink-0 overflow-y-auto" aria-label="逐牙判讀">
       <div className="flex justify-between items-center">
-        <h2>逐牙判讀</h2><span className="text-ink-secondary">{i?.teeth.length ?? 0} 顆牙齒</span>
+        <h2>逐牙判讀</h2>
+        {r && <button className="text-accent" aria-expanded={expanded} onClick={()=>expand(!expanded)}>
+          類別覆核{pending.length ? ' · 待裁決 '+pending.length : ''}
+        </button>}<span className="text-ink-secondary">{i?.teeth.length ?? 0} 顆牙齒</span>
       </div>
       <fieldset disabled={!i?.teeth.length} className="grid grid-cols-2 gap-2">
         <button className="btn-secondary" data-testid="prev-tooth" onClick={s.prevTooth}>上一顆 <kbd>Q</kbd></button>
@@ -149,6 +155,32 @@ export function RightInspector() {
           data:{review_status:!x.confirmed_fdi?'unreviewed':x.confirmed_fdi===x.predicted_fdi?'confirmed':'corrected'}})}>
           還原 FDI {displayFdi(x)} · {x.bbox_x1}, {x.bbox_y1}</button>)}
       </details>}
+      {i && (!r || expanded) && <fieldset disabled={s.loading || !!s.pending} className="grid gap-2 border-t pt-2">
+        <h2>類別覆核</h2>
+        {(['caries','gingivitis','periodontitis','retained_root'] as const).map(kind=>{
+          const status=i.class_reviews.find(r=>r.class_name===kind)?.status ?? 'unreviewed'
+          return <div key={kind} role="group" aria-label={names[kind]}>
+            <strong>{names[kind]}</strong>
+            <div className="flex flex-wrap gap-1">
+              {(['unreviewed','positive','negative','uncertain','unobservable'] as const).map((v,n)=>
+                <button key={v} className="rounded border px-1 text-xs aria-pressed:text-accent aria-pressed:border-current"
+                  data-testid={'review-'+kind+'-'+v} aria-pressed={status===v}
+                  onClick={()=>s.review(id=>api.reviewClass(id,kind,v))}>
+                  {['未評估','已覆核有框','明確陰性','不確定','無法觀察'][n]}
+                </button>)}
+            </div>
+          </div>
+        })}
+        {!!i.imported_annotations.length && <>
+          <h2>來源標註待裁決 · 已處理 {i.imported_annotations.length-pending.length}</h2>
+          {pending.map(a=><div key={a.id} className="text-xs">
+            {a.normalized_class ?? a.original_class_name ?? a.original_class_id ?? '未知'}
+            <div className="truncate" title={JSON.stringify(a.original_annotation_json)}>{JSON.stringify(a.normalized_annotation_json ?? a.original_annotation_json)}</div>
+            <button className="btn-secondary" onClick={()=>s.review(id=>api.resolveSource(id,a.id,'adopt'))}>採用</button>
+            <button className="btn-ghost" onClick={()=>s.review(id=>api.resolveSource(id,a.id,'reject'))}>駁回</button>
+          </div>)}
+        </>}
+      </fieldset>}
       {panel==='batch' && <Sheet title="本圖批次判讀" close={close}>
         <div className="grid gap-3">
           <select className="field-select" aria-label="批次病症" value={condition} onChange={e=>choose(e.target.value as typeof condition)}><Options values={kinds}/></select>

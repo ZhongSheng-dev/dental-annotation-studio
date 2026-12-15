@@ -11,7 +11,7 @@ HTMLDialogElement.prototype.close ??= function(){this.open=false}
 
 const tooth={id:'tooth',source_type:'ai',review_status:'unreviewed',predicted_fdi:11,
  confirmed_fdi:null,findings:{},version:1} as Tooth
-const image={id:'one',annotation_version:2,annotation_status:'draft',teeth:[tooth],lesions:[]} as unknown as ImageDetail
+const image={imported_annotations:[],class_reviews:[],id:'one',annotation_version:2,annotation_status:'draft',teeth:[tooth],lesions:[]} as unknown as ImageDetail
 const state=useStudioStore.getState
 afterEach(()=>{
  cleanup()
@@ -72,4 +72,22 @@ test('whole-image FDI does not fill findings and batch requires confirmation',as
  fireEvent.click(screen.getByText('套用判讀'))
  expect(fill).toHaveBeenCalledWith(image,'caries','negative')
  await vi.waitFor(()=>expect(state().loading).toBe(false))
+})
+
+test('latest open owns the masks even when an earlier response arrives last',async()=>{
+ const pair={image_id:'old',width:10,height:10,masks:[]}
+ let release!:(result:typeof pair)=>void
+ const delayed=new Promise<typeof pair>(resolve=>{release=resolve})
+ vi.spyOn(api,'image').mockImplementation(async id=>({...image,id,width:10,height:10}))
+ const masks=vi.spyOn(api,'masks').mockImplementation(async id=>id==='old'?delayed:{...pair,image_id:id})
+ setStudio({image,selected:tooth.id,hoveredId:tooth.id,overlapCandidates:[tooth,tooth]})
+ const first=state().open('old')
+ expect(state()).toMatchObject({selected:undefined,hoveredId:undefined,masks:[],overlapCandidates:[]})
+ await vi.waitFor(()=>expect(masks).toHaveBeenCalledWith('old'))
+ await state().open('new')
+ const active=state().masks
+ release(pair)
+ await first
+ expect(state().image?.id).toBe('new')
+ expect(state().masks).toBe(active)
 })

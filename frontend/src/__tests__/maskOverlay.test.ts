@@ -18,3 +18,19 @@ test('pixel hits respect crop origins, holes, exclusive bounds and foreground ar
  expect(hit(8,7)).toEqual([])
  expect(hit(4.99,8)).toEqual([])
 })
+
+import {stagePointerToImageCoords} from '../utils/coordinates'
+
+test('masks take precedence and only unique manual geometry is a fallback',()=>{
+ const box={id:'a',geometry_type:'bbox',bbox_x1:1,bbox_y1:1,bbox_x2:5,bbox_y2:5} as Tooth
+ const masked={...box,id:'m',geometry_type:'mask'} as Tooth
+ const mask={tooth_instance_id:'m',offset_x:2,offset_y:2,width:1,height:1,rle:[0,1]} as MaskEntry
+ const {x,y}=stagePointerToImageCoords({x:1,y:12},{x:-4,y:7,scale:2})
+ expect([x,y]).toEqual([2.5,2.5])
+ expect(hitTestMasks(x,y,[mask],[masked,box])).toEqual([masked])
+ expect(hitTestMasks(3,3,[mask],[masked])).toEqual([])
+ expect(hitTestMasks(3,3,[mask],[masked,box])).toEqual([box])
+ expect(hitTestMasks(3,3,[],[box,{...box,id:'b'}])).toEqual([])
+ expect(hitTestMasks(0,0,[],[box])).toEqual([])
+ expect(hitTestMasks(x,y,[mask],[masked,box].map(t=>({...t,review_status:'rejected'})))).toEqual([])
+})

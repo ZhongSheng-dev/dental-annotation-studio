@@ -18,6 +18,7 @@ const OVERLAY_TOGGLES = [
 export function DualCanvasWorkspace() {
   const s = useStudio()
   const id = s.image?.id
+  const measured = useRef(false)
   const ref = useRef<HTMLDivElement>(null)
   const [layers, display] = useState(false)
   const [full, toggle] = useState(false)
@@ -36,14 +37,14 @@ export function DualCanvasWorkspace() {
   }, [id])
 
   useLayoutEffect(() => {
-    let measured = false
+    // Rebind on layout changes while retaining the anatomical center and zoom.
     const observer = new ResizeObserver(([{ contentRect: r }]) => {
       const size = { width: Math.floor(r.width), height: Math.floor(r.height) }
       if (!size.width || !size.height) return
       const { image, size: previous, view } = useStudio.getState()
-      if (measured && previous.width === size.width && previous.height === size.height) return
-      setStudio(image ? { size, view: measured ? resizeView(previous, size, view) : fit(size, image) } : { size })
-      measured = true
+      if (measured.current && previous.width === size.width && previous.height === size.height) return
+      setStudio(image ? { size, view: measured.current ? resizeView(previous, size, view) : fit(size, image) } : { size })
+      measured.current = true
     })
     const target = ref.current?.querySelector('[data-testid=canvas-overlay] .surface')
     if (target) observer.observe(target)
@@ -55,7 +56,7 @@ export function DualCanvasWorkspace() {
       observer.disconnect()
       window.removeEventListener('keydown', exit)
     }
-  }, [])
+  }, [s.canvasLayout])
 
   function adjust(factor: number) {
     setStudio({

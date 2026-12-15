@@ -36,7 +36,7 @@ export interface Lesion extends Annotation {
  suggested_tooth_ids:string[]
  suggested_teeth:{tooth_instance_id:string;confirmed_fdi:number|null;predicted_fdi:number|null;overlap_ratio:number;center_hit:boolean;distance_px:number}[]
  tooth_instance_id:Maybe;lesion_type:Kind;granularity:'lesion'|'whole_tooth'|'gingival_region'|'tooth_level_only';status:Status;reviewer_id:Maybe}
-interface Original {id:string;image_id:string;source_format:string;original_class_id:Maybe;original_class_name:Maybe;original_annotation_json:unknown;original_granularity:string;normalized_class:Maybe;normalized_annotation_json:unknown;source_dataset:string;source_version:Maybe;coord_space_uncertain:boolean}
+interface Original {review_status:"pending"|"adopted"|"rejected";resolved_lesion_id:Maybe;id:string;image_id:string;source_format:string;original_class_id:Maybe;original_class_name:Maybe;original_annotation_json:unknown;original_granularity:string;normalized_class:Maybe;normalized_annotation_json:unknown;source_dataset:string;source_version:Maybe;coord_space_uncertain:boolean}
 interface Review {id:string;image_id:string;class_name:string;status:string;reviewer_id:Maybe}
 export interface ImageDetail extends ImageSummary {teeth:Tooth[];lesions:Lesion[];imported_annotations:Original[];class_reviews:Review[]}
 export interface Audit {id:string;image_id:string;entity_type:string;entity_id:string;action:string;before_json:unknown;after_json:unknown;reviewer_id:Maybe;version_before:number|null;version_after:number;created_at:string}
@@ -64,9 +64,17 @@ export interface Identity {
  tooth_instance_id:string; predicted_fdi:number|null; confirmed_fdi:number|null; review_status:string; is_from_mock:boolean
 }
 export interface MaskEntry extends Identity {offset_x:number; offset_y:number; width:number; height:number; rle:number[]}
-export interface ExportPreview {
+export type ExportMode = 'annotation_backup'|'yolo_caries'|'yolo_gingivitis'|'yolo_combined'|'yolo_periodontitis'|'yolo_composite'|'yolo_custom'
+interface Decision {status:string;skip_reasons:{code:string;message:string}[]}
+export interface ExportSummary {
+ export_mode:ExportMode;target_classes:string[];training_readiness:{warnings:string[]}
+ exported_positive:number;exported_negative:number;skipped:number
+ images:(Decision & {relative_path:string})[]
+}
+export interface ExportPreview extends Decision {
+ eligible:boolean
  image_id:string; stem:string; yolo_filename:string; yolo_lines:string[]; yolo_eligible_for_negative:boolean
  json_filename:string; annotation_json:Record<string,unknown>; has_valid_mask:boolean
 }
-export interface ExportOptions {include_whole_tooth?:boolean; include_fdi_masks?:boolean; allow_mock?:boolean}
+export interface ExportOptions {export_mode:ExportMode; target_classes?:string[]; include_fdi_masks:boolean}
 export interface ExportResponse {export_id:string; status:string; summary:Record<string,unknown>; download_url:string}

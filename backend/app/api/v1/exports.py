@@ -1,18 +1,32 @@
-from fastapi import APIRouter, HTTPException
+from pydantic import ValidationError
+from fastapi import Query, APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from . import DB
-from ...models.entities import Image, ExportJob
-from ...schemas.export import ExportRequest, ExportResponse, Preview
+from ...models.entities import Dataset, Image, ExportJob
+from ...schemas.export import Mode, ExportRequest, ExportResponse, Preview
 from ...services.annotation_service import get
-from ...services.per_image_exporter import preview, export_dataset
+from ...services.per_image_exporter import build, preview, export_dataset
 
 router = APIRouter()
 
 
+def selection(mode, classes):
+    try:
+        return ExportRequest(export_mode=mode, target_classes=classes)
+    except ValidationError as exc:
+        raise HTTPException(422, exc.errors()[0]["msg"]) from exc
+
+
 @router.get("/images/{image_id}/export-label")
-def label(image_id: str, db: DB, include_whole_tooth: bool = False,
-          include_unreviewed_ai: bool = False) -> Preview:
-    return preview(db, get(db, Image, image_id), include_whole_tooth, include_unreviewed_ai)[0]
+def label(image_id: str, db: DB, export_mode: Mode = "annotation_backup",
+          target_classes: list[str] | None = Query(None)) -> Preview:
+    return preview(db, get(db, Image, image_id), export_mode, selection(export_mode, target_classes).target_classes)[0]
+
+
+@router.get("/datasets/{dataset_id}/export/preview")
+def dataset_preview(dataset_id: str, db: DB, export_mode: Mode = "annotation_backup",
+          target_classes: list[str] | None = Query(None)):
+    return build(db, None, get(db, Dataset, dataset_id), "preview", selection(export_mode, target_classes))
 
 
 @router.post("/datasets/{dataset_id}/export/per-image")

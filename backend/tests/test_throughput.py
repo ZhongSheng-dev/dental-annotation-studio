@@ -87,8 +87,8 @@ def test_reject_restore_confirm(client, uri, settings):
     with Session(client.app.state.engine) as db:
         db.info["storage"] = settings.storage
         assert db.get(ToothPrediction, a["prediction_id"]).confidence == .95
-        export = preview(db, db.get(StudioImage, a["image_id"]), include_unreviewed_ai=True, allow_mock=True)[0]
-        assert [t["id"] for t in export.annotation_json["teeth"]] == [b["id"]]
+        export = preview(db, db.get(StudioImage, a["image_id"]))[0]
+        assert {t["id"] for t in export.annotation_json["teeth"]} == {a["id"], b["id"]}
         db.get(ToothInstance, b["id"]).predicted_fdi = None
         db.commit()
     manual = client.post(uri + "/teeth", json={}).json()

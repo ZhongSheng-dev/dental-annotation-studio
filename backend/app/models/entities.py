@@ -77,6 +77,15 @@ class Image(Versioned, Base):
 
 
 class ImportedAnnotation(Base):
+    review_status = Column(String(24), nullable=False, default="pending", server_default="pending")
+
+    def __init__(self, **kwargs):
+        # Column defaults apply at INSERT, after pre-flush review checks.
+        kwargs.setdefault("review_status", "pending")
+        super().__init__(**kwargs)
+
+    resolved_lesion_id = Column(String(36))
+    __table_args__ = (CheckConstraint("review_status IN ('pending','adopted','rejected')", name="source_status"),)
     __tablename__ = "imported_annotations"
     image_id = ref("images")
     source_format = required()
@@ -192,6 +201,8 @@ class Annotation(Versioned, Base):
 
 
 class ImageClassReview(Base):
+    __table_args__ = (UniqueConstraint("image_id", "class_name", name="image_class"),
+                      CheckConstraint("status IN ('unreviewed','positive','negative','uncertain','unobservable')", name="class_status"))
     __tablename__ = "image_class_reviews"
     image_id = ref("images")
     class_name = required()

@@ -7,7 +7,7 @@ import {api} from '../api/client'
 // jsdom lacks the native dialog methods used by Sheet.
 HTMLDialogElement.prototype.showModal ??= function(){ this.open=true }
 HTMLDialogElement.prototype.close ??= function(){ this.open=false }
-const image={id:'i',view:'front',dataset_split:'train',annotation_status:'draft',teeth:[{
+const image={imported_annotations:[],class_reviews:[],id:'i',view:'front',dataset_split:'train',annotation_status:'draft',teeth:[{
  id:'t',confirmed_fdi:18,geometry_type:'bbox',mapping_status:'mapped',presence_status:'present',visibility_status:'visible',
  fdi_zh_tw:'右上第三大臼齒',fdi_en:'Upper right third molar',findings:{},bbox_x1:2,bbox_y1:4,bbox_x2:9,bbox_y2:12
 }],lesions:[]} as unknown as ImageDetail

@@ -1,3 +1,2 @@
 @echo off
-powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%~dp0studio.ps1"  %*
-exit /b %errorlevel%
+"%~dp0..\Start_Dental_Studio.bat" %*

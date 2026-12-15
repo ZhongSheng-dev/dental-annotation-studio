@@ -2,7 +2,7 @@ English | [繁體中文](README.zh-TW.md)
 
 # AI-Assisted Dental Annotation Studio
 
-[繁體中文醫師速查指南](docs/CLINICIAN_GUIDE.zh-TW.md) · Double-click `scripts/start_studio.bat` after setup. Wait for saves and jobs to finish before running `scripts/stop_studio.bat`. See `data/logs/` for launcher diagnostics.
+[繁體中文醫師速查指南](docs/CLINICIAN_GUIDE.zh-TW.md) · After setup, double-click **Start_Dental_Studio.bat** in the project root. Keep the console open while annotating. Once saves and jobs finish, close it (X) or press Ctrl+C to stop both services and all their background processes. See `data/logs/` for diagnostics.
 
 A local Windows workstation for curating intraoral photographs. Import a dataset, review individual teeth by FDI number, link findings to image regions and export annotations for research.
 
@@ -37,15 +37,11 @@ Annotate manually or open **AI 預標註**. In **Real Mode**, select the image v
 
 Record a tooth-level finding or draw a box in original image coordinates. Spatial matching suggests nearby teeth for review. A gingival region spanning several teeth can link to all of them. The studio supports undo/redo, local SQLite persistence, edit conflict checks and an audit log.
 
-Open **匯出** to preview the current image and download a dataset ZIP. Mock and unreviewed AI tooth records are excluded by default. Files are grouped by image stem.
+Click a tooth on the original image in dual or original-only view. Choose among overlapping candidates. Selection leaves annotations unchanged.
 
-| Path | Contents |
-| --- | --- |
-| `annotations/<stem>.json` | Image metadata, tooth records, missing FDI numbers, lesions and linked teeth |
-| `labels/<stem>.txt` | Eligible YOLO boxes. Tooth-level findings alone produce no boxes. |
-| `masks/<stem>_fdi.png` | Optional FDI mask for present teeth with confirmed numbering and reviewed, non-mock masks |
+**Annotation backup** keeps drafts, source annotations, class reviews and optional FDI masks. **YOLO11 training** exports caries, gingivitis or periodontitis individually, the two- or three-class presets, or any custom subset including retained root. Custom IDs follow selection order. Every target needs explicit image review and either a positive lesion or gingival box or a confirmed negative. One unresolved target skips the image. Mixed exports keep overlapping boxes. Single-class exports ignore other known symptoms, so confirmed negatives can have other findings.
 
-For YOLO11, assign subject IDs and splits before export. Extract the ZIP and pass the absolute path of `data.yaml` to Ultralytics. Eligible assigned samples pair `images/<split>/` and `labels/<split>/`. Populate both train and val. Test assignments are locked. Unassigned labels remain for inspection only. Mock images are excluded from the training folders. The ZIP now contains image pixels, so handle it as sensitive data.
+Import reads sibling `yolo/` labels. Assign `valid` to `val` manually. Missing and empty files require review. Group all views by subject ID and split. Check preview warnings for empty splits and missing training positives. Extract the sensitive image ZIP and pass the absolute `data.yaml` path to Ultralytics.
 
 ## Interface previews
 
@@ -68,10 +64,10 @@ Setup creates `.venv` and installs backend requirements only if neither `.venv` 
 
 **Optional real inference.** Obtain the weights separately from [SegmentAnyTooth](https://github.com/thangngoc89/SegmentAnyTooth). In the root [`.env.example`](.env.example) you’ll find the settings to copy into a local `.env`. Set `SEGMENTANYTOOTH_WEIGHT_DIR` to the folder containing `segmentanytooth_vit_tiny.pt` and the four `segmentanytooth_yolo11_<view>.pt` files (`upper`, `lower`, `front`, `right`). Manual annotation and Mock Mode require no weights.
 
-Run [start_studio.bat](scripts/start_studio.bat) to start the FastAPI backend on `127.0.0.1:8000` and the React/Vite frontend. The browser opens at [the local studio](http://127.0.0.1:5173) once the health check passes.
+Run [Start_Dental_Studio.bat](Start_Dental_Studio.bat) to start the FastAPI backend on `127.0.0.1:8000` and the React/Vite frontend. The browser opens at [the local studio](http://127.0.0.1:5173) once the health check passes.
 
 ```powershell
-.\scripts\start_studio.bat
+.\Start_Dental_Studio.bat
 ```
 
 For separate consoles, run [start_backend.ps1](scripts/start_backend.ps1) and [start_frontend.ps1](scripts/start_frontend.ps1) in two PowerShell windows, one command per window.

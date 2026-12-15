@@ -1,9 +1,11 @@
 from collections import Counter
+from typing import get_args
 from fastapi import HTTPException
 from sqlalchemy import select, delete, literal_column
 from ..models.entities import LesionToothRelation as Relation
 from .spatial_matcher import GINGIVAL, suggest_teeth
-from ..models.entities import (Image, ToothInstance, Lesion, Subject,
+from ..schemas.annotation import Kind, LesionCreate
+from ..models.entities import (AuditLog, Image, ToothInstance, Lesion, Subject,
                                ImportedAnnotation, ImageClassReview, InferenceRun, ToothPrediction)
 from ..schemas.common import valid_box
 from ..core.fdi_catalog import FDI_CATALOG
@@ -248,3 +250,49 @@ def detail(db, image):
                 inference_run=row(run) if run else None,
                 imported_annotations=children(db, ImportedAnnotation, image),
                 class_reviews=children(db, ImageClassReview, image))
+
+
+def record_review(db, image, obj, before, reviewer=None):
+    db.flush()
+    db.add(AuditLog(image_id=image.id, entity_type=obj.__tablename__, entity_id=obj.id,
+                    action="update" if before else "create", before_json=before, after_json=row(obj),
+                    reviewer_id=reviewer, version_before=image.annotation_version - 1,
+                    version_after=image.annotation_version))
+    db.flush()
+    return detail(db, image)
+
+
+def resolve_source(db, image, imported_id, adopt):
+    source = get(db, ImportedAnnotation, imported_id)
+    if source.image_id != image.id:
+        raise HTTPException(404, "Source belongs to another image")
+    if source.review_status != "pending":
+        raise HTTPException(409, "Source already resolved")
+    before = row(source)
+    if adopt:
+        kind = source.normalized_class
+        box = (source.normalized_annotation_json or {}).get("bbox")
+        if (kind not in get_args(Kind) or source.coord_space_uncertain or
+                not isinstance(box, list) or len(box) != 4 or
+                not all(type(v) in (int, float) for v in box) or
+                not valid_box(box, image.width, image.height)):
+            raise HTTPException(422, "Expected a mapped class and confirmed normalized box")
+        edit = LesionCreate(lesion_type=kind, granularity="gingival_region" if kind in GINGIVAL else "lesion",
+                            **dict(zip(COORDS, box)))
+        source.resolved_lesion_id = save(db, image, Lesion(), edit)["id"]
+        source.review_status = "adopted"
+    else:
+        source.review_status = "rejected"
+        bump(db, image, None)
+    return record_review(db, image, source, before)
+
+
+def review_class(db, image, kind, edit):
+    review = db.scalar(select(ImageClassReview).filter_by(image_id=image.id, class_name=kind))
+    before = row(review) if review else None
+    if not review:
+        review = ImageClassReview(image_id=image.id, class_name=kind)
+        db.add(review)
+    review.status, review.reviewer_id = edit.status, edit.reviewer_id
+    bump(db, image, edit.reviewer_id)
+    return record_review(db, image, review, before, edit.reviewer_id)

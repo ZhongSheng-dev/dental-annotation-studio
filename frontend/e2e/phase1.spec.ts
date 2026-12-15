@@ -46,7 +46,7 @@ test('live dental annotations, responsive viewports, and reload persistence', as
   await expect(pane).toHaveAttribute('data-ready', 'true')
   await by('zoom-fit-btn').click()
   await expect(overlayPane).toHaveAttribute('data-ready', 'true')
-  const canvas = pane.locator('canvas').first()
+  const canvas = overlayPane.locator('canvas').first()
 
   // 2. Synchronized dual-canvas zoom & fit
   const initialZoom = await by('zoom-level').innerText()
@@ -108,7 +108,7 @@ test('live dental annotations, responsive viewports, and reload persistence', as
     await by('tooth-visibility-select').selectOption('not_visible')
   })
 
-  // 6. Draw a manual tooth bbox on original canvas, assign FDI 18
+  // 6. Draw a manual tooth bbox on overlay canvas, assign FDI 18
   await close()
   await page.getByLabel('選取標註').selectOption('')
   await by('mode-manual').click()
@@ -216,7 +216,7 @@ test('live dental annotations, responsive viewports, and reload persistence', as
 
   // 8. Detailed Gingivitis lesion bbox
   await by('mode-manual').click()
-  const adjacent = await save(()=>draw(32,85))
+  const adjacent = await save(()=>draw(32,100))
   await by('mode-lesion').click()
   await by('draw-caries').click()
   await by('draw-gingivitis').click()

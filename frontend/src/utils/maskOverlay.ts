@@ -34,16 +34,16 @@ export function hitTestMasks(x: number, y: number, masks: MaskEntry[], teeth: To
     const { pixels, area } = decode(m)
     if (!pixels[v * m.width + u]) continue
     const tooth = teeth.find(t => t.id === m.tooth_instance_id)
-    if (tooth) hits.push({ tooth, area })
+    if (tooth && tooth.review_status !== "rejected") hits.push({ tooth, area })
   }
-  // Preserve selection of hand-drawn boxes without approximating mask geometry.
-  for (const tooth of teeth) {
-    const { bbox_x1:l, bbox_y1:t, bbox_x2:r, bbox_y2:b } = tooth
-    if (tooth.geometry_type === 'bbox' && l != null && r != null && t != null && b != null &&
-        px >= l && px < r && py >= t && py < b) hits.push({ tooth, area: (r-l)*(b-t) })
-  }
-  return hits.sort((a,b) => Number(a.tooth.geometry_type === 'bbox') - Number(b.tooth.geometry_type === 'bbox')
-    || a.area - b.area || a.tooth.id.localeCompare(b.tooth.id)).map(h => h.tooth)
+  if (hits.length) return hits.sort((a,b) => a.area-b.area || a.tooth.id.localeCompare(b.tooth.id)).map(h=>h.tooth)
+  const boxes = teeth.filter(tooth => {
+    const {bbox_x1:l, bbox_y1:t, bbox_x2:r, bbox_y2:b} = tooth
+    return tooth.geometry_type === 'bbox' && tooth.review_status !== 'rejected' &&
+      !masks.some(m=>m.tooth_instance_id===tooth.id) &&
+      l != null && r != null && t != null && b != null && x >= l && x < r && y >= t && y < b
+  })
+  return boxes.length === 1 ? boxes : []
 }
 
 const palette = [0x40dbc3,0xf6af57,0x6299ff,0xf481a2,0x97da69,0xb499ff,0x4ccdf2,0xff8464]

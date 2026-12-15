@@ -1,8 +1,8 @@
 from fastapi import APIRouter, HTTPException
 from ...core.fdi_catalog import FDI_CATALOG
 from ...models.entities import Lesion
-from ...schemas.annotation import BatchFinding, LesionCreate, LesionPatch
-from ...services.annotation_service import bump, save
+from ...schemas.annotation import ClassReview, Kind, BatchFinding, LesionCreate, LesionPatch
+from ...services.annotation_service import bump, save, resolve_source, review_class
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from ...models.entities import ToothInstance
@@ -111,3 +111,18 @@ def batch_findings(image_id: str, data: BatchFinding, db: DB):
                  lesion_type=data.lesion_type, granularity="tooth_level_only",
                  status=data.status, reviewer_id=data.reviewer_id))
     return detail(db, image)
+
+
+@router.post("/imported-annotations/{imported_id}/adopt")
+def adopt(image_id: str, imported_id: str, db: DB):
+    return resolve_source(db, get(db, Image, image_id), imported_id, True)
+
+
+@router.post("/imported-annotations/{imported_id}/reject")
+def reject(image_id: str, imported_id: str, db: DB):
+    return resolve_source(db, get(db, Image, image_id), imported_id, False)
+
+
+@router.put("/class-reviews/{class_name}")
+def class_review(image_id: str, class_name: Kind, data: ClassReview, db: DB):
+    return review_class(db, get(db, Image, image_id), class_name, data)
