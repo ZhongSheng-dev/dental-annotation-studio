@@ -83,7 +83,7 @@ def test_mask_export(client,source,settings):
             assert mask.size==(400,200) and mask.getpixel((21,11))==13
 
 
-def test_rerun_preserves_findings_and_detaches_boxes(client, uri):
+def test_rerun_preserves_findings_and_box_links(client, uri):
     client.post("inference/" + uri, json={"use_mock": True}).raise_for_status()
     first, second = client.get(uri).json()["teeth"]
     finding = client.put(uri + "/tooth-findings", json=dict(
@@ -93,11 +93,11 @@ def test_rerun_preserves_findings_and_detaches_boxes(client, uri):
     client.post("inference/" + uri, json=dict(use_mock=True, force_rerun=True)).raise_for_status()
     data = client.get(uri).json()
     ids = {t["id"] for t in data["teeth"]}
-    assert first["id"] in ids and second["id"] not in ids
+    assert first["id"] in ids and second["id"] in ids
     lesions = {l["id"]: l for l in data["lesions"]}
     assert lesions[finding["id"]]["tooth_instance_id"] == first["id"]
-    assert lesions[box["id"]]["tooth_instance_id"] is None
-    assert lesions[box["id"]]["version"] == box["version"] + 1
+    assert lesions[box["id"]]["tooth_instance_id"] == second["id"]
+    assert lesions[box["id"]]["version"] == box["version"]
     for key, lesion in lesions.items():
         client.patch("lesions/" + key, json=dict(
             expected_version=lesion["version"], notes="updated")).raise_for_status()

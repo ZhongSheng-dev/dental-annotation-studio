@@ -12,7 +12,7 @@ def test_fresh_migration(settings):
     migrate(engine)
     migrate(engine)
     with engine.connect() as conn, engine.connect() as other:
-        assert len(Base.metadata.tables) == 18
+        assert len(Base.metadata.tables) == 20
         assert set(inspect(conn).get_table_names()) == set(Base.metadata.tables) | {"alembic_version"}
         assert not compare_metadata(MigrationContext.configure(conn), Base.metadata)
         for c in (conn, other):
@@ -46,9 +46,11 @@ def test_upgrade_with_links(settings):
                              "granularity,status,version,deleted) "
                              "VALUES ('l','i','t','caries','tooth_level_only','positive',1,0)")
         conn.exec_driver_sql("INSERT INTO lesion_tooth_relations VALUES ('l','t','r')")
+        command.upgrade(config, "0002")
+        assert "inference_jobs" not in inspect(conn).get_table_names()
     migrate(engine)
     with engine.begin() as conn:
-        assert conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar()=="0002"
+        assert conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar()=="0003"
         assert conn.exec_driver_sql("PRAGMA foreign_key_check").all()==[]
         assert conn.exec_driver_sql("SELECT * FROM lesion_tooth_relations").all()==[("l","t","r")]
         with pytest.raises(IntegrityError):

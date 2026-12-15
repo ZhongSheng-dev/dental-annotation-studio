@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from sqlalchemy import (JSON, Boolean, CheckConstraint, Column, Float, ForeignKey,
-                        Integer, String, UniqueConstraint)
+                        Integer, String, UniqueConstraint, Index)
 from .base import Base
 from ..core.fdi_catalog import FDI_CATALOG
 
@@ -233,3 +233,28 @@ class ExportJob(Base):
     status = required()
     options_json = Column(JSON)
     output_path = Column(String)
+
+
+class InferenceJob(Base):
+    __tablename__ = "inference_jobs"
+    dataset_id = ref("datasets", optional=True)
+    status = required()
+    use_mock = required(Boolean)
+    force_rerun = required(Boolean)
+    current_image_id = Column(String)
+
+
+class InferenceJobItem(Base):
+    __tablename__ = "inference_job_items"
+    job_id = ref("inference_jobs")
+    image_id = required()
+    status = required()
+    error = Column(String)
+    __table_args__ = (UniqueConstraint("job_id", "image_id"),)
+
+
+# Bound gallery summaries, per-image reads and cache checks to one image.
+Index("ix_teeth_image", ToothInstance.image_id)
+Index("ix_lesions_image", Lesion.image_id)
+Index("ix_runs_image", InferenceRun.image_id)
+Index("ix_predictions_run", ToothPrediction.inference_run_id)

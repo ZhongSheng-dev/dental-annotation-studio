@@ -56,3 +56,9 @@ At 1920×1080, 1600×900 and 1366×768, check for overflow and keep the canvas a
 - Eliminated the 3-stacked top toolbar chrome.
 - Eliminated the permanent 52-button + 10-button bottom wall.
 - Eliminated decorative capsule chips, eyebrow kickers, neon `#22d3ee` glows, pure black `#000000`, and emojis.
+
+### Continuous review
+
+The bottom navigator owns the pending queue and image completion. Draft and needs-review images remain pending, as do images with unresolved AI teeth or explicitly unreviewed findings. The inspector separates numbering, reversible rejection and opt-in clinical batch edits. The workstation preloads one next detail and RLE response plus its bitmap. A running batch invalidates speculative reads.
+
+Under `/api/v1`, researchers use `GET /inference/jobs?dataset_id=…` and `POST /inference/jobs/{job_id}/resume` or `/retry-failed`. Clinicians use `PATCH /teeth/{id}` for individual decisions and `POST /images/{image_id}/confirm-ai-teeth` or `/batch-findings` for image-wide actions. Batch findings require a condition, status and explicit `confirmed: true`. Both image-wide controls check the displayed annotation version.

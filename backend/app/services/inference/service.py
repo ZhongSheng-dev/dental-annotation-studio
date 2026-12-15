@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from ...models.base import new_id
-from ...models.entities import Image, InferenceRun, ToothPrediction, ToothInstance
+from ...models.entities import Image, InferenceRun, ToothPrediction, ToothInstance, InferenceJobItem
 from ...schemas.inference import RunResponse
 from ..annotation_service import COORDS, get, row, detach_tooth
 from ..mask_codec import save_mask
@@ -99,6 +99,10 @@ class InferenceService:
                 image = get(db, Image, image_id)
                 if image.view != view:
                     raise HTTPException(409, "View changed during inference")
+                # A crash after commit must not replay a completed force-rerun item.
+                item_id = getattr(options, "_item_id", None)
+                if item_id:
+                    db.get(InferenceJobItem, item_id).status = "completed"
                 db.add(run)
                 db.flush()
                 db.add_all(predictions)

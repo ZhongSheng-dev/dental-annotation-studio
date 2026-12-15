@@ -1,4 +1,8 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
+from ...core.fdi_catalog import FDI_CATALOG
+from ...models.entities import Lesion
+from ...schemas.annotation import BatchFinding, LesionCreate, LesionPatch
+from ...services.annotation_service import bump, save
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from ...models.entities import ToothInstance
@@ -39,7 +43,8 @@ def logs(image_id: str, db: DB):
 
 
 def active(image_id):
-    return select(ToothInstance).filter_by(image_id=image_id, deleted=False)
+    return select(ToothInstance).filter_by(image_id=image_id, deleted=False).where(
+        ToothInstance.review_status != "rejected")
 
 
 @router.get("/masks")
@@ -58,3 +63,51 @@ def hit_test(image_id: str, data: Point, db: DB) -> Hits:
     get(db, Image, image_id)
     hits = mask_codec.hit_test(db.scalars(active(image_id)), db.info["storage"], data.x, data.y)
     return Hits(image_id=image_id, hits=hits)
+
+
+def review_image(db, image_id, expected):
+    image = get(db, Image, image_id)
+    if expected is not None and expected != image.annotation_version:
+        raise HTTPException(409, "Annotations changed, reload before applying")
+    return image
+
+
+@router.post("/confirm-ai-teeth")
+def confirm_ai(image_id: str, db: DB, expected_version: int | None = None):
+    image = review_image(db, image_id, expected_version)
+    changed = False
+    for tooth in db.scalars(active(image_id).filter_by(
+            source_type="ai", review_status="unreviewed", confirmed_fdi=None)):
+        if tooth.predicted_fdi in FDI_CATALOG:
+            tooth.confirmed_fdi = tooth.predicted_fdi
+            tooth.mapping_status = "mapped"
+            tooth.review_status = "confirmed"
+            tooth.version += 1
+            changed = True
+    if changed:
+        bump(db, image, None)
+    return detail(db, image)
+
+
+@router.post("/batch-findings")
+def batch_findings(image_id: str, data: BatchFinding, db: DB):
+    image = review_image(db, image_id, data.expected_version)
+    current = detail(db, image)
+    protected = {key for lesion in current["lesions"]
+                 if lesion["lesion_type"] == data.lesion_type and lesion["status"] != "unreviewed"
+                 for key in lesion["tooth_instance_ids"]}
+    for tooth in current["teeth"]:
+        if (tooth["id"] in protected or not tooth["confirmed_fdi"]
+                or tooth["review_status"] not in ("confirmed", "corrected")
+                or tooth["presence_status"] != "present"):
+            continue
+        finding = tooth["findings"].get(data.lesion_type)
+        if finding:
+            if finding["status"] == "unreviewed":
+                save(db, image, get(db, Lesion, finding["id"]),
+                     LesionPatch(status=data.status, reviewer_id=data.reviewer_id))
+        else:
+            save(db, image, Lesion(), LesionCreate(tooth_instance_id=tooth["id"],
+                 lesion_type=data.lesion_type, granularity="tooth_level_only",
+                 status=data.status, reviewer_id=data.reviewer_id))
+    return detail(db, image)

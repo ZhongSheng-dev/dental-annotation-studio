@@ -44,3 +44,9 @@ class Finding(Edit):
     status: Status
     granularity: Literal["tooth_level_only"] = "tooth_level_only"
     notes: str | None = None
+
+
+class BatchFinding(Edit):
+    confirmed: Literal[True]
+    lesion_type: Kind
+    status: Literal["negative", "positive", "uncertain", "unobservable"]

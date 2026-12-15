@@ -16,6 +16,7 @@ export interface Dataset extends Source {image_count:number;status_counts:Record
 export interface Metadata {name:string;source_version?:Maybe;license?:Maybe;default_view?:typeof views[number];default_split?:typeof splits[number];class_mapping?:Record<string,string>;granularity_mapping?:Record<string,string>;exif_coords_pre_normalized?:boolean}
 interface Versioned {id:string;version:number;deleted:boolean}
 export interface ImageSummary extends Versioned {
+ pending_review?:boolean
  dataset_id:string;subject_id:Maybe;external_subject_key:Maybe;subject_assigned_split:Maybe
  relative_path:string;media_path:string;thumbnail_path:string;width:number;height:number;sha256:string;dhash:string
  view:typeof views[number];dataset_split:typeof splits[number];annotation_status:typeof stages[number]
@@ -55,7 +56,7 @@ export interface RunResponse {
  inference_run:Record<string,unknown>; instances:Record<string,unknown>[]
 }
 export interface InferenceJob {
- job_id:string; status:'queued'|'running'|'completed'|'failed'|'cancelled'
+ remaining:number; job_id:string; status:'queued'|'running'|'completed'|'failed'|'cancelled'
  total:number; completed:number; skipped:number; failed_count:number; current_image_id:Maybe
  errors:{image_id:string;error:string}[]; is_mock:boolean
 }

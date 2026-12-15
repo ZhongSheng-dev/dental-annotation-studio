@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { running, setStudio, useStudioStore } from '../store/useStudioStore'
 import { views } from '../types/studio'
 import { Options, names } from './ImageSidebar'
+import { api } from '../api/client'
 import { Sheet } from './Sheet'
 
 export function InferenceModal() {
@@ -42,11 +43,25 @@ export function InferenceModal() {
         {busy ? '處理中…' : '執行單張預標註'}</button>
       <h2>整個資料集 · {s.list.length} 張</h2>
       {!mock && s.list.some(i=>i.view==='unknown') && <p>請先在影像資訊設定視角。未知視角的影像會推論失敗。</p>}
+      {job && !running(job) && s.jobs.some(j=>j.job_id!==job.job_id) &&
+        <select className="field-select" aria-label="最近批次" value={job.job_id}
+          onChange={e=>setStudio({activeJob:s.jobs.find(j=>j.job_id===e.target.value)})}>
+          {[job,...s.jobs.filter(j=>j.job_id!==job.job_id)].map(j=>
+            <option key={j.job_id} value={j.job_id}>{j.job_id.slice(0,8)} · {j.status} · {j.total} 張</option>)}
+        </select>}
       {job && <div aria-live="polite">
         <p>{job.is_mock?'Mock Mode':'Real Mode'} · {job.status} · 成功 {job.completed} · 快取 {job.skipped} · 失敗 {job.failed_count} / {job.total}</p>
         <progress className="w-full accent-accent" max={job.total||1} value={job.completed+job.failed_count+job.skipped}/>
         {job.errors.length>0 && <details><summary>查看錯誤</summary>{job.errors.map(e=><p key={e.image_id}>{s.list.find(i=>i.id===e.image_id)?.relative_path??e.image_id} · {e.error}</p>)}</details>}
       </div>}
+      {job && !running(job) && job.status==='cancelled' &&
+        <button className="btn-secondary" disabled={busy} onClick={()=>execute(async()=>{
+          setStudio({activeJob:await api.restart(job.job_id,'resume')})
+        })}>繼續中斷批次 · {job.remaining}</button>}
+      {job && !running(job) && job.failed_count>0 && !job.remaining &&
+        <button className="btn-secondary" disabled={busy} onClick={()=>execute(async()=>{
+          setStudio({activeJob:await api.restart(job.job_id,'retry-failed')})
+        })}>重試失敗影像</button>}
       {running(job) ? <button className="btn-secondary" disabled={busy||job?.status==='cancelled'}
         onClick={()=>execute(s.cancelBatchInference)}>取消批次預標註</button> :
         <button className="btn-secondary" disabled={disabled} onClick={()=>execute(()=>s.startBatchInference(options))}>開始批次預標註</button>}

@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { Layers, Maximize, Minimize, Scan, ZoomIn, ZoomOut } from 'lucide-react'
 import { useStudioStore as useStudio, mockActive, resizeView, setStudio } from '../store/useStudioStore'
 import { fit, zoom } from '../utils/coordinates'
-import { root } from '../api/client'
+import { bitmapFor } from '../store/prefetch'
 import { KonvaImagePane, LESION_COLORS } from './KonvaImagePane'
 import { names } from './ImageSidebar'
 import { kinds } from '../types/studio'
@@ -26,10 +26,10 @@ export function DualCanvasWorkspace() {
   useLayoutEffect(() => {
     load(undefined)
     if (!id) return
-    const img = new Image()
+    const img = bitmapFor(id)
+    if (img.complete && img.naturalWidth) { load(img); return }
     img.onload = () => load(img)
     img.onerror = () => setStudio({ error: '無法讀取原始影像' })
-    img.src = `${root}/images/${id}/file`
     return () => {
       img.onload = img.onerror = null
     }

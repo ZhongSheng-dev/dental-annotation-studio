@@ -53,9 +53,12 @@ def preview(db, image, include_whole_tooth=False, include_unreviewed_ai=False, a
     lines = [yolo_line(image,l) for l in lesions if l["status"] == "positive"
              and l["lesion_type"] in CLASSES and l["granularity"] in regions]
     negative = (image.annotation_status in ("reviewed","verified")
-                and not any(l["status"] in ("uncertain","unreviewed","positive")
+                and all(t["review_status"] in ("confirmed", "corrected")
+                        and all(t["findings"].get(k, {}).get("status") == "negative" for k in CLASSES)
+                        for t in data["teeth"] if t["review_status"] != "rejected")
+                and not any(l["status"] != "negative"
                             for l in data["lesions"])
-                and not any(r["status"] in ("uncertain","unreviewed") for r in data["class_reviews"]))
+                and not any(r["status"] != "negative" for r in data["class_reviews"]))
     annotation = {key:data[key] for key in (
         "id","relative_path","dataset_id","dataset_split","sha256","view","width","height",
         "annotation_version","annotation_schema_version","annotation_status","class_reviews")}

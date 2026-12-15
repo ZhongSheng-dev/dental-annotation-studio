@@ -125,3 +125,11 @@ The studio’s source code is released under the [MIT License](LICENSE). Third-p
 ## Design documents
 
 [Design system](DESIGN.md) · [UI redesign plan](UI_REDESIGN_PLAN.md)
+
+### Phase 2 batch review
+
+Researchers can start a dataset batch in **AI 預標註**, inspect the latest 20 jobs, resume interrupted work and retry failed images. Run one backend process per SQLite database. Startup marks interrupted jobs as cancelled. Resume unfinished images before retrying failures. Force reruns preserve confirmed, corrected, manual and clinically linked teeth.
+
+Clinicians can toggle **待審查佇列** and use **Shift + ]** to find the next pending image. The dataset, image and queue toggle restore automatically. **A** accepts the selected AI number. **Delete** rejects an AI prediction, which can be restored in the inspector. **確認全圖 AI 牙位** accepts valid pending numbers only. **完成本圖並下一張** marks the image reviewed. Neither action assigns findings. **批次判讀** requires explicit confirmation and only fills unassessed findings for present teeth with confirmed numbering.
+
+Run the isolated mock workflow from `frontend` with `npm run test:e2e -- --config playwright.throughput.config.ts` with ports 8000 and 5173 free. Screenshots are written under `test-results`.

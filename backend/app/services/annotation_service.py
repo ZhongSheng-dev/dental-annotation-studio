@@ -115,6 +115,7 @@ def prepare_links(db, image, obj, data, edit):
 
 
 def enrich(db, lesions, teeth):
+    teeth = [t for t in teeth if t["review_status"] != "rejected"]
     fdis = {t["id"]: t["confirmed_fdi"] for t in teeth}
     cache = {}
     links = {}
@@ -136,7 +137,7 @@ def detach_tooth(db, tooth, retiring=False):
     linked = select(Relation.lesion_id).filter_by(tooth_instance_id=tooth.id)
     lesions = list(db.scalars(select(Lesion).filter_by(image_id=tooth.image_id, deleted=False)
                     .where((Lesion.tooth_instance_id == tooth.id) | Lesion.id.in_(linked))))
-    if retiring and any(l.granularity == "tooth_level_only" for l in lesions):
+    if retiring and lesions:
         return False
     for lesion in lesions:
         ids = list(db.scalars(select(Relation.tooth_instance_id).filter_by(
@@ -210,10 +211,16 @@ def children(db, model, image, **filters):
 
 
 def summary(db, image):
-    counts = Counter(db.scalars(select(ToothInstance.confirmed_fdi).filter_by(
-        image_id=image.id, deleted=False)))
+    rows = db.execute(select(ToothInstance.confirmed_fdi, ToothInstance.review_status,
+                             ToothInstance.source_type).filter_by(image_id=image.id, deleted=False)
+                      .where(ToothInstance.review_status != "rejected")).all()
+    counts = Counter(fdi for fdi, _, _ in rows)
+    pending = (image.annotation_status in ("draft", "needs_review")
+               or any(status == "unreviewed" and source == "ai" for _, status, source in rows)
+               or db.scalar(select(Lesion.id).filter_by(image_id=image.id, deleted=False,
+                            status="unreviewed").limit(1)) is not None)
     subject = db.get(Subject, image.subject_id) if image.subject_id else None
-    return dict(row(image),
+    return dict(row(image), pending_review=pending,
                 external_subject_key=subject.external_subject_key if subject else None,
                 subject_assigned_split=subject.assigned_split if subject else None,
                 duplicate_fdis=sorted(k for k, n in counts.items() if k and n > 1))

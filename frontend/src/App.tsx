@@ -26,7 +26,12 @@ export default function App() {
         if (!live) return
         setStudio({activeJob:job})
         const s = useStudio.getState()
-        if (!running(job) && s.image) await s.open(s.image.id)
+        if (!running(job)) {
+          await s.refreshList()
+          const current=useStudio.getState()
+          if(current.image && current.list.some(i=>i.id===current.image?.id && i.annotation_version!==current.image.annotation_version))
+            await current.open(current.image.id)
+        }
       } catch(e) {
         if (!live) return
         setStudio({error:String(e)})
@@ -69,7 +74,9 @@ export default function App() {
       if (k === 'e') s.nextTooth()
       if (k === 'n') s.nextUnreviewed()
       if (k === 'enter') s.confirmNext()
-      if (k === '[' || k === ']') s.step(k === '[' ? -1 : 1)
+      if (k === 'a') s.accept()
+      if (e.shiftKey && (k==='}' || k===']')) s.nextImage()
+      else if (k === '[' || k === ']') s.step(k === '[' ? -1 : 1)
       if (['1', '2', '3'].includes(k)) {
         setStudio({ mode: (['quick', 'lesion', 'manual'] as const)[+k - 1] })
       }

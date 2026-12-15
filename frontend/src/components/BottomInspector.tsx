@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { ChevronLeft, ChevronRight, Images, Info } from 'lucide-react'
-import { filtered } from '../store/useStudioStore'
+import { filtered, pendingImage, setStudio } from '../store/useStudioStore'
 import { Sheet } from './Sheet'
 import { ImageSidebar } from './ImageSidebar'
 import { useStudioStore as useStudio } from '../store/useStudioStore'
@@ -56,6 +56,10 @@ export function BottomInspector() {
         <button className="btn-ghost col-span-3" disabled={!i} data-testid="tab-metadata" onClick={() => open('meta')}>
           <Info/>影像資訊 {i && ' · ' + names[i.view] + ' · ' + names[i.annotation_status]}
         </button>
+        <button className="btn-secondary" aria-pressed={s.pendingOnly} onClick={()=>setStudio({pendingOnly:!s.pendingOnly})}>
+          待審查佇列 · {s.list.filter(pendingImage).length}</button>
+        <button className="btn-ghost" title="Shift+]" onClick={s.nextImage}>下一張待審查影像</button>
+        <button className="btn-primary" disabled={!i||s.loading||!!s.pending||s.failed} onClick={s.finish}>完成本圖並下一張</button>
       </div>
       {panel === 'images' && <Sheet title="影像清單" close={close}><ImageSidebar close={close}/></Sheet>}
       {panel === 'meta' && i && <Sheet title="影像資訊" close={close}>

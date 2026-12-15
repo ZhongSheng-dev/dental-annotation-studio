@@ -30,6 +30,8 @@ class Job(BaseModel):
     status: Literal["queued","running","completed","failed","cancelled"] = "queued"
     total: int
     completed: int = 0
+    cached: int = 0
+    remaining: int = 0
     skipped: int = 0
     failed_count: int = 0
     current_image_id: str | None = None

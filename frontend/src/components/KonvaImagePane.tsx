@@ -38,9 +38,8 @@ function shape(b: Box) {
   }
 }
 
-function Mark({ row, badge }: { row: (Tooth | Lesion) & Box; badge?: Point }) {
+function Mark({ row, badge, image: i }: { image: {width:number;height:number}; row: (Tooth | Lesion) & Box; badge?: Point }) {
   const s = useStudio()
-  const i = s.image!
   const k = 1 / s.view.scale
   const selected = s.selected === row.id
   const isTooth = 'confirmed_fdi' in row
@@ -336,7 +335,7 @@ export function KonvaImagePane({
                 {!left && !hidden && [...i.teeth, ...i.lesions]
                   .filter((r): r is (Tooth | Lesion) & Box => r.bbox_x1 !== null)
                   .map((r) => (
-                    <Mark key={`${r.id}-${r.version}`} row={r} badge={badges.get(r.id)} />
+                    <Mark image={i} key={`${r.id}-${r.version}`} row={r} badge={badges.get(r.id)} />
                   ))}
                 {!hidden && draft && (
                   <Rect

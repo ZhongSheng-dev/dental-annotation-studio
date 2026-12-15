@@ -1,4 +1,5 @@
 import {create} from 'zustand'
+import {consume,prefetch} from './prefetch'
 import {api} from '../api/client'
 import type {InferenceStatus,InferenceOptions,BatchOptions,InferenceJob,MaskEntry,Changes,Dataset,Entity,Entry,ImageDetail,ImageSummary,Kind,Status,Tooth,Lesion} from '../types/studio'
 import {coords,fit,stagePointerToImageCoords,Size,Viewport} from '../utils/coordinates'
@@ -26,7 +27,16 @@ export function running(job?:InferenceJob){
 export function mockActive(s:State){
  return s.mockRunning || (running(s.activeJob)&&s.activeJob?.is_mock) || s.image?.teeth.some(t=>t.is_from_mock)
 }
+export const pendingImage=(i:ImageSummary)=>i.pending_review || ['draft','needs_review'].includes(i.annotation_status)
+export function nextPending(list:ImageSummary[],id?:string){
+ const index=list.findIndex(i=>i.id===id)
+ return [...list.slice(index+1),...list.slice(0,Math.max(index,0))].find(pendingImage)
+}
 interface State {
+ jobs:InferenceJob[]; rejected:Tooth[]; pendingOnly:boolean
+ accept:()=>void; nextImage:()=>void; finish:()=>Promise<void>
+ bulk:(kind?:Kind,status?:Status)=>Promise<void>
+ refreshList:()=>Promise<void>
  inferenceStatus?:InferenceStatus; activeJob?:InferenceJob; mockRunning:boolean
  masks:MaskEntry[]; masksVisible:boolean; overlapCandidates:Tooth[]
  runInference:(opts:InferenceOptions,view?:ImageDetail['view'])=>Promise<void>
@@ -44,7 +54,7 @@ interface State {
 const empty={search:'',view:'',split:'',status:''}
 export function filtered(s:State){
  const f=s.filters
- return s.list.filter(i=>i.relative_path.toLowerCase().includes(f.search.toLowerCase())&&(!f.view||i.view===f.view)&&(!f.split||i.dataset_split===f.split)&&(!f.status||i.annotation_status===f.status))
+ return s.list.filter(i=>(!s.pendingOnly||pendingImage(i))&&i.relative_path.toLowerCase().includes(f.search.toLowerCase())&&(!f.view||i.view===f.view)&&(!f.split||i.dataset_split===f.split)&&(!f.status||i.annotation_status===f.status))
 }
 export const tooth=(s:State)=>s.image?.teeth.find(t=>t.id===s.selected)
 export const lesion=(s:State)=>s.image?.lesions.find(t=>t.id===s.selected)
@@ -102,11 +112,21 @@ async function perform(image:ImageDetail,c:Command){
  return {inverse,selected:data?result.id:parent??undefined}
 }
 
+async function loadList(dataset:string){
+ const list:ImageSummary[]=[]
+ while(dataset){
+  const page=await api.images(dataset,list.length)
+  list.push(...page.items)
+  if(list.length>=page.total||!page.items.length)break
+ }
+ return list
+}
 let queue=Promise.resolve()
 export const useStudioStore=create<State>((set,get)=>{
  function update(image:ImageDetail){
   const {teeth,lesions,imported_annotations,class_reviews,...summary}=image
-  set(s=>({image,list:s.list.map(i=>i.id===image.id?summary:i)}))
+  const rejected=teeth.filter(t=>t.review_status==='rejected')
+  set(s=>({rejected,image:{...image,teeth:teeth.filter(t=>t.review_status!=='rejected')},list:s.list.map(i=>i.id===image.id?summary:i)}))
  }
  function enqueue(command?:Command,direction?:'past'|'future'){
   if(!get().image||get().loading)return
@@ -120,9 +140,13 @@ export const useStudioStore=create<State>((set,get)=>{
     const existing=image.lesions.find(l=>l.tooth_instance_id===c!.data?.tooth_instance_id&&l.lesion_type===c!.data?.lesion_type&&l.granularity==='tooth_level_only')
     c={...c,id:existing?.id}
    }
-   const {inverse,selected}=await perform(image,c)
+   const {inverse,selected}=await perform({...image,teeth:[...image.teeth,...s.rejected]},c)
    const fresh=await api.image(image.id)
    update(fresh)
+   if(c.entity==='teeth' && (s.rejected.length || get().rejected.length)){
+    set({masks:(await api.masks(image.id)).masks,overlapCandidates:[],hoveredId:undefined})
+    if(get().rejected.some(t=>t.id===get().selected))set({selected:undefined})
+   }
    const history=direction==='past'?{past:s.past.slice(0,-1),future:[...s.future,inverse]}:
     {past:[...s.past,inverse].slice(-100),future:direction?s.future.slice(0,-1):[]}
    // The manual creation endpoint cannot reconstruct an AI prediction or its mask.
@@ -130,7 +154,7 @@ export const useStudioStore=create<State>((set,get)=>{
    if(removedAI)set({past:[],future:[],masks:get().masks.filter(m=>m.tooth_instance_id!==c!.id)})
    else set(history)
    const changesSelection=direction||!c.id||!c.data
-   if(changesSelection&&!c.finding&&c.entity!=='images'&&get().selected===selectionAtEdit){
+   if(!get().rejected.some(t=>t.id===selected)&&changesSelection&&!c.finding&&c.entity!=='images'&&get().selected===selectionAtEdit){
     set({selected:fresh.lesions.find(l=>l.id===selected&&l.granularity==='tooth_level_only')?.tooth_instance_id??selected})
    }
   }).catch(async e=>{
@@ -154,6 +178,39 @@ export const useStudioStore=create<State>((set,get)=>{
   if (target) set({selected: target.id})
  }
  return {
+  jobs:[],rejected:[],pendingOnly:false,
+  accept(){
+   const t=tooth(get())
+   if(t?.source_type==='ai' && t.review_status==='unreviewed' && t.predicted_fdi && !t.confirmed_fdi)
+    enqueue({entity:'teeth',id:t.id,data:{confirmed_fdi:t.predicted_fdi,mapping_status:'mapped',review_status:'confirmed'}})
+  },
+  async refreshList(){
+   const dataset=get().dataset
+   const list=await loadList(dataset)
+   if(get().dataset!==dataset)return
+   const old=new Map(get().list.map(i=>[i.id,i]))
+   set({list:list.map(i=>(old.get(i.id)?.annotation_version??-1)>i.annotation_version?old.get(i.id)!:i)})
+  },
+  nextImage(){
+   const s=get(), next=nextPending(filtered({...s,pendingOnly:false}),s.image?.id)
+   if(next)void s.open(next.id)
+  },
+  async finish(){
+   const {image,loading,pending,failed}=get()
+   if(!image||loading||pending||failed)return
+   enqueue({entity:'images',id:image.id,data:{annotation_status:'reviewed'}})
+   await queue
+   if(!get().failed && get().image?.id===image.id)get().nextImage()
+  },
+  async bulk(kind,status){
+   const {image,loading,pending}=get()
+   if(!image||loading||pending)return
+   set({loading:true})
+   try{
+    update(kind&&status?await api.batchFinding(image,kind,status):await api.confirmAll(image))
+    set({past:[],future:[],failed:false})
+   }catch(e){set({error:String(e),failed:true})}finally{set({loading:false})}
+  },
   masks:[],masksVisible:true,overlapCandidates:[],mockRunning:false,
   canvasLayout:'single', original:false, hideOverlay:false, inspectorOpen:true, hoveredId:undefined,
   prevTooth:()=>navigate(-1), nextTooth:()=>navigate(1),
@@ -171,18 +228,14 @@ export const useStudioStore=create<State>((set,get)=>{
      return undefined
     })])
     set({inferenceStatus})
-    if(inferenceStatus?.active_job_id)set({activeJob:await api.job(inferenceStatus.active_job_id).catch(()=>undefined)})
+    prefetch()
     const dataset=datasets.find(d=>d.id===(id??localStorage.datasetId))?.id??datasets[0]?.id??''
-    const list:ImageSummary[]=[]
-    if(dataset)while(true){
-     const page=await api.images(dataset,list.length)
-     list.push(...page.items)
-     if(list.length>=page.total||!page.items.length)break
-    }
-    set({dataset,datasets,catalog,list,filters:empty,image:undefined,masks:[],overlapCandidates:[],
+    const [list,jobs]=await Promise.all([loadList(dataset),dataset?api.jobs(dataset):[]])
+    const pendingOnly=localStorage['pending:'+dataset]==='true'
+    set({pendingOnly,jobs,activeJob:jobs.find(running)??jobs[0],rejected:[],dataset,datasets,catalog,list,filters:empty,image:undefined,masks:[],overlapCandidates:[],
      selected:undefined,hoveredId:undefined,past:[],future:[],loading:false})
     localStorage.datasetId=dataset
-    const first=list.find(i=>i.id===localStorage.imageId)??list[0]
+    const first=list.find(i=>i.id===localStorage.imageId)??(pendingOnly?list.find(pendingImage):undefined)??list[0]
     if(first)await get().open(first.id)
    }catch(e){set({error:String(e),loading:false})}
   },
@@ -191,10 +244,7 @@ export const useStudioStore=create<State>((set,get)=>{
    set({loading:true})
    await queue
    try{
-    const [image,{masks}]=await Promise.all([api.image(id),api.masks(id).catch(e=>{
-     set({error:String(e)})
-     return {masks:[]}
-    })])
+    const [image,{masks}]=await consume(id,get().list.find(i=>i.id===id)?.annotation_version)
     aliases.clear()
     localStorage.imageId=id
     update(image)
@@ -233,7 +283,7 @@ export const useStudioStore=create<State>((set,get)=>{
   edit:c=>enqueue(c),undo:()=>enqueue(undefined,'past'),redo:()=>enqueue(undefined,'future'),
   remove(){
    const s=get()
-   if(tooth(s)?.source_type==='ai' && !window.confirm('刪除 AI 牙齒會清除復原紀錄，且無法復原。確定刪除？'))return
+   if(tooth(s)?.source_type==='ai')return enqueue({entity:'teeth',id:s.selected,data:{review_status:'rejected'}})
    if(tooth(s)||lesion(s))enqueue({entity:tooth(s)?'teeth':'lesions',id:s.selected})
   },
   quick(lesion_type,status){
@@ -243,3 +293,18 @@ export const useStudioStore=create<State>((set,get)=>{
  }
 })
 export const setStudio=useStudioStore.setState
+
+useStudioStore.subscribe((s,prev)=>{
+ if(s.activeJob && s.activeJob!==prev.activeJob){
+  const job=s.activeJob
+  setStudio({jobs:[job,...s.jobs.filter(j=>j.job_id!==job.job_id)].slice(0,20)})
+ }
+ if(s.pendingOnly!==prev.pendingOnly)localStorage['pending:'+s.dataset]=String(s.pendingOnly)
+ if(s.loading)return
+ if(s.image===prev.image && s.list===prev.list && s.filters===prev.filters &&
+    s.pendingOnly===prev.pendingOnly && s.activeJob===prev.activeJob && !prev.loading)return
+ if(!s.image||running(s.activeJob))return prefetch()
+ const rows=filtered(s)
+ const index=rows.findIndex(i=>i.id===s.image?.id)
+ prefetch(s.pendingOnly?nextPending(filtered({...s,pendingOnly:false}),s.image.id):rows[index+1])
+})
