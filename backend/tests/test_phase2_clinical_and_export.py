@@ -1,3 +1,4 @@
+from pathlib import Path
 from io import BytesIO
 import json
 from zipfile import ZipFile
@@ -155,3 +156,75 @@ def test_region_export(client, uri):
         assert [(l["tooth_instance_ids"], l["linked_fdis"]) for l in regions] == [
             (ids, [11, 12]), ([], [])]
         assert len(z.read("labels/a.txt").splitlines()) == 2
+
+def test_yolo_training_roundtrip(client, source, tmp_path, monkeypatch):
+    from ultralytics.data import utils
+    from app.models.entities import Lesion
+
+    monkeypatch.setattr(utils, "check_font", lambda *a: None)
+    for name, color in (("b", "blue"), ("c", "green")):
+        Image.new("RGB", (400, 200), color).save(source/f"{name}.jpg")
+    dataset = client.post("datasets/import/folder", json=dict(name="training", folder_path=str(source))).json()["id"]
+    images = client.get(f"datasets/{dataset}/images").json()["items"]
+    splits = ("train", "val", "test")
+    kinds = ["caries", "gingivitis", "periodontitis", "retained_root"]
+    for image, split in zip(images, splits, strict=True):
+        uri = "images/"+image["id"]
+        client.patch(uri, json=dict(dataset_split=split, external_subject_key=split)).raise_for_status()
+        for i, kind in enumerate(kinds):
+            client.post(uri+"/lesions", json=dict(BOX, lesion_type=kind, bbox_x1=i+0.25)).raise_for_status()
+        client.patch(uri, json=dict(annotation_status="reviewed")).raise_for_status()
+    assert client.patch(uri, json=dict(dataset_split="train", subject_id=None)).status_code == 409
+    root = tmp_path/"relocated"
+    with archive(client, uri) as z:
+        z.extractall(root)
+    resolved = utils.check_det_dataset(str(root/"data.yaml"), autodownload=False)
+    assert resolved["names"] == dict(enumerate(kinds))
+    with Session(client.app.state.engine) as db:
+        for image, split in zip(images, splits, strict=True):
+            folder = Path(resolved[split])
+            assert folder == root/"images"/split
+            photo, = folder.glob("*.jpg")
+            assert photo.name == image["relative_path"]
+            with Image.open(photo) as pixels:
+                w, h = pixels.size
+            label, = utils.img2label_paths([str(photo)])
+            truth = {l.lesion_type: [getattr(l,k) for k in BOX]
+                     for l in db.query(Lesion).filter_by(image_id=image["id"])}
+            for line in Path(label).read_text().splitlines():
+                cls, *coords = line.split()
+                x,y,a,b = map(float, coords)
+                assert all(0 <= v <= 1 for v in (x,y,a,b))
+                assert np.allclose([(x-a/2)*w,(y-b/2)*h,(x+a/2)*w,(y+b/2)*h],
+                                   truth.pop(kinds[int(cls)]), atol=1e-6, rtol=0)
+            assert not truth
+
+
+def test_training_negative_gate(client, uri):
+    client.patch(uri, json=dict(dataset_split="train", annotation_status="draft")).raise_for_status()
+
+    def check(eligible):
+        with archive(client, uri, allow_mock=True) as z:
+            for path in ("images/train/a.jpg", "labels/train/a.txt"):
+                assert (path in z.namelist()) == eligible
+            if eligible:
+                assert z.read("labels/train/a.txt") == b""
+
+    check(False)
+    client.patch(uri, json=dict(annotation_status="reviewed")).raise_for_status()
+    check(True)
+    tooth = client.post(uri+"/teeth", json=dict(confirmed_fdi=11, mapping_status="mapped")).json()
+    for kind in ("gingivitis", "periodontitis", "retained_root", "caries"):
+        data = dict(tooth_instance_id=tooth["id"], lesion_type=kind)
+        client.put(uri+"/tooth-findings", json=dict(data, status="negative")).raise_for_status()
+    for status in ("unreviewed", "uncertain", "unobservable", "negative"):
+        client.put(uri+"/tooth-findings", json=dict(data, status=status)).raise_for_status()
+        client.patch(uri, json=dict(annotation_status="reviewed")).raise_for_status()
+        check(status == "negative")
+    client.post("inference/"+uri, json=dict(use_mock=True)).raise_for_status()
+    client.post(uri+"/confirm-ai-teeth").raise_for_status()
+    for kind in ("gingivitis", "periodontitis", "retained_root", "caries"):
+        client.post(uri+"/batch-findings", json=dict(lesion_type=kind, status="negative",
+                    confirmed=True)).raise_for_status()
+    client.patch(uri, json=dict(annotation_status="verified")).raise_for_status()
+    check(False)

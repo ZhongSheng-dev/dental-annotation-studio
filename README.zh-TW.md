@@ -2,6 +2,8 @@
 
 # AI 輔助牙科影像標註工作站
 
+[醫師速查指南](docs/CLINICIAN_GUIDE.zh-TW.md) · 初次設定後雙擊 `scripts/start_studio.bat`。等儲存與批次工作結束後，雙擊 `scripts/stop_studio.bat` 關閉服務。啟動紀錄位於 `data/logs/`。
+
 在 Windows 本機整理口內照片。從匯入資料集、依 FDI 牙位逐顆複核，到將病灶區域連結至相關牙齒，最後匯出研究用標註。
 
 > **研究用途與非診斷聲明** — 本軟體僅供研究與資料集標註，**並非臨床診斷醫療器材**，亦不提供醫療建議。
@@ -42,6 +44,8 @@
 | `annotations/<stem>.json` | 影像資訊、牙齒紀錄、缺牙牙位、病灶及關聯牙位 |
 | `labels/<stem>.txt` | 符合匯出條件的 YOLO 標註框。僅有牙齒層級的紀錄不會產生標註框。 |
 | `masks/<stem>_fdi.png` | 選用的 FDI 遮罩，僅納入實際存在、牙位已確認且遮罩已複核的牙齒，排除模擬遮罩 |
+
+訓練 YOLO11 前請先設定受試者代碼與資料分組。解壓縮後，將 `data.yaml` 的絕對路徑傳給 Ultralytics。符合條件的影像與標籤分別放在 `images/<split>/`、`labels/<split>/`，請確認 train、val 都有樣本。測試組會鎖定，未分組的標籤只供查閱，模擬影像不進入訓練資料夾。ZIP 含影像，請依敏感資料規範保管。
 
 ## 介面預覽
 

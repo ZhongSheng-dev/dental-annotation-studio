@@ -1,4 +1,4 @@
-import { hitTestMasks, renderMasks } from '../utils/maskOverlay'
+import { hitTestMasks, maskColor, renderMasks } from '../utils/maskOverlay'
 import { Sheet } from './Sheet'
 import { labelFdi, labelLayout, pill } from '../utils/labelLayout'
 import { useMemo, useLayoutEffect, useRef, useState } from 'react'
@@ -200,9 +200,11 @@ export function KonvaImagePane({
     return new Map(teeth.map((t, index) => [t.id, positions[index]]))
   }, [i, left, s.labels, hidden, v.scale])
   const visible = !left && s.masksVisible && !hidden
+  // Finding-only saves replace the image object without changing mask pixels.
+  const colors = i?.teeth.map(t=>t.id+":"+maskColor(t)).join(",")
   const overlay = useMemo(() => i && visible && s.masks.length
     ? renderMasks(i,s.masks,i.teeth,s.selected,s.hoveredId) : undefined,
-    [i,visible,s.masks,s.selected,s.hoveredId])
+    [i?.id,i?.width,i?.height,colors,visible,s.masks,s.selected,s.hoveredId])
   function hits(e: Konva.KonvaEventObject<MouseEvent>) {
     const {x,y} = stagePointerToImageCoords(pointer(e),v)
     return hitTestMasks(x,y,s.masks,i!.teeth)

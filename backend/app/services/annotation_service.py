@@ -36,6 +36,8 @@ def bump(db, image, reviewer):
 def update_image(db, image, edit):
     check(image, edit.expected_version)
     data = edit.changes()
+    if image.dataset_split == "test" and data.get("dataset_split", "test") != "test":
+        raise HTTPException(409, "Test images cannot be reassigned")
     key = data.pop("external_subject_key", None)
     if key:
         subject = db.scalar(select(Subject).filter_by(external_subject_key=key))

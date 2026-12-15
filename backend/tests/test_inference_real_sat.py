@@ -128,3 +128,11 @@ def test_real_api_export(tmp_path, monkeypatch):
             mask = cv2.imdecode(np.frombuffer(archive.read("masks/upper_fdi.png"), np.uint8), 0)
             assert mask.shape == (image["height"], image["width"])
             assert set(np.unique(mask)) == {0, fdi}
+        confirmed = next(t for t in client.get(uri).json()["teeth"] if t["id"] == tooth["id"])
+        for _ in range(3):
+            client.post("inference/"+uri, json=dict(force_rerun=True)).raise_for_status()
+            assert confirmed in client.get(uri).json()["teeth"]
+        with client.app.state.engine.connect() as conn:
+            assert conn.exec_driver_sql("pragma journal_mode").scalar() == "wal"
+            assert conn.exec_driver_sql("pragma integrity_check").all() == [("ok",)]
+            assert not conn.exec_driver_sql("pragma foreign_key_check").all()

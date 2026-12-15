@@ -2,6 +2,8 @@ English | [繁體中文](README.zh-TW.md)
 
 # AI-Assisted Dental Annotation Studio
 
+[繁體中文醫師速查指南](docs/CLINICIAN_GUIDE.zh-TW.md) · Double-click `scripts/start_studio.bat` after setup. Wait for saves and jobs to finish before running `scripts/stop_studio.bat`. See `data/logs/` for launcher diagnostics.
+
 A local Windows workstation for curating intraoral photographs. Import a dataset, review individual teeth by FDI number, link findings to image regions and export annotations for research.
 
 > **Research & non-diagnostic disclaimer** — This software is for research and dataset annotation only. It is **not a clinical diagnostic device** and does not provide medical advice.
@@ -42,6 +44,8 @@ Open **匯出** to preview the current image and download a dataset ZIP. Mock an
 | `annotations/<stem>.json` | Image metadata, tooth records, missing FDI numbers, lesions and linked teeth |
 | `labels/<stem>.txt` | Eligible YOLO boxes. Tooth-level findings alone produce no boxes. |
 | `masks/<stem>_fdi.png` | Optional FDI mask for present teeth with confirmed numbering and reviewed, non-mock masks |
+
+For YOLO11, assign subject IDs and splits before export. Extract the ZIP and pass the absolute path of `data.yaml` to Ultralytics. Eligible assigned samples pair `images/<split>/` and `labels/<split>/`. Populate both train and val. Test assignments are locked. Unassigned labels remain for inspection only. Mock images are excluded from the training folders. The ZIP now contains image pixels, so handle it as sensitive data.
 
 ## Interface previews
 

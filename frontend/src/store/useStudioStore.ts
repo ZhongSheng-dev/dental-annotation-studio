@@ -48,7 +48,7 @@ interface State {
  mode:Mode;kind:Kind;space:boolean;view:Viewport;size:Size;opacity:number;labels:boolean;boxes:boolean;lesions:boolean
  modal?:'import'|'report'|'inference'|'export';error?:string;pending:number;loading:boolean;failed:boolean
  past:Command[];future:Command[];filters:{search:string;view:string;split:string;status:string}
- init:(id?:string)=>Promise<void>;open:(id:string)=>Promise<void>;step:(direction:number)=>void;fit:()=>void
+ init:(id?:string)=>Promise<void>;open:(id:string,direction?:number)=>Promise<void>;step:(direction:number)=>void;fit:()=>void
  edit:(command:Command)=>void;undo:()=>void;redo:()=>void;remove:()=>void;quick:(kind:Kind,status:Status)=>void
 }
 const empty={search:'',view:'',split:'',status:''}
@@ -121,6 +121,7 @@ async function loadList(dataset:string){
  }
  return list
 }
+let prefetchDirection=1
 let queue=Promise.resolve()
 export const useStudioStore=create<State>((set,get)=>{
  function update(image:ImageDetail){
@@ -239,7 +240,7 @@ export const useStudioStore=create<State>((set,get)=>{
     if(first)await get().open(first.id)
    }catch(e){set({error:String(e),loading:false})}
   },
-  async open(id){
+  async open(id,direction=1){
    if(get().loading)return
    set({loading:true})
    await queue
@@ -247,6 +248,7 @@ export const useStudioStore=create<State>((set,get)=>{
     const [image,{masks}]=await consume(id,get().list.find(i=>i.id===id)?.annotation_version)
     aliases.clear()
     localStorage.imageId=id
+    prefetchDirection=direction
     update(image)
     set({masks,overlapCandidates:[],selected:undefined,hoveredId:undefined,past:[],future:[],view:fit(get().size,image),failed:false})
    }catch(e){set({error:String(e)})}finally{set({loading:false})}
@@ -277,7 +279,7 @@ export const useStudioStore=create<State>((set,get)=>{
   step(d){
    const list=filtered(get()),index=list.findIndex(i=>i.id===get().image?.id)
    const next=list[index<0?(d>0?0:list.length-1):index+d]
-   if(next)void get().open(next.id)
+   if(next)void get().open(next.id,d)
   },
   fit(){const {image,size}=get();if(image)set({view:fit(size,image)})},
   edit:c=>enqueue(c),undo:()=>enqueue(undefined,'past'),redo:()=>enqueue(undefined,'future'),
@@ -306,5 +308,5 @@ useStudioStore.subscribe((s,prev)=>{
  if(!s.image||running(s.activeJob))return prefetch()
  const rows=filtered(s)
  const index=rows.findIndex(i=>i.id===s.image?.id)
- prefetch(s.pendingOnly?nextPending(filtered({...s,pendingOnly:false}),s.image.id):rows[index+1])
+ prefetch(prefetchDirection<0 ? rows[index-1] : s.pendingOnly?nextPending(filtered({...s,pendingOnly:false}),s.image.id):rows[index+1])
 })

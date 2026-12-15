@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from PIL import Image as PNG
 from sqlalchemy import select
 
+from ..schemas.common import valid_box
 from ..models.base import new_id
 from ..models.entities import Image, Dataset, ExportJob
 from ..schemas.export import Preview, Manifest, ExportResponse
@@ -19,6 +20,8 @@ CLASSES = ("caries","gingivitis","periodontitis","retained_root")
 def yolo_line(image, lesion):
     x,y,r,b = (lesion[key] for key in COORDS)
     w,h = image.width, image.height
+    if not valid_box((x,y,r,b), w, h):
+        raise HTTPException(422, f"Invalid lesion bounds: {image.id}")
     coords = ((x+r)/(2*w), (y+b)/(2*h), (r-x)/w, (b-y)/h)
     return str(CLASSES.index(lesion["lesion_type"])) + " " + " ".join(
         f"{value:.10f}" for value in coords)
@@ -52,7 +55,9 @@ def preview(db, image, include_whole_tooth=False, include_unreviewed_ai=False, a
         regions.add("whole_tooth")
     lines = [yolo_line(image,l) for l in lesions if l["status"] == "positive"
              and l["lesion_type"] in CLASSES and l["granularity"] in regions]
-    negative = (image.annotation_status in ("reviewed","verified")
+    mock = any(t["is_from_mock"] for t in data["teeth"]) or (
+        data["inference_run"] and data["inference_run"]["is_mock"])
+    negative = (not mock and image.annotation_status in ("reviewed","verified")
                 and all(t["review_status"] in ("confirmed", "corrected")
                         and all(t["findings"].get(k, {}).get("status") == "negative" for k in CLASSES)
                         for t in data["teeth"] if t["review_status"] != "rejected")
@@ -60,13 +65,19 @@ def preview(db, image, include_whole_tooth=False, include_unreviewed_ai=False, a
                             for l in data["lesions"])
                 and not any(r["status"] != "negative" for r in data["class_reviews"]))
     annotation = {key:data[key] for key in (
-        "id","relative_path","dataset_id","dataset_split","sha256","view","width","height",
+        "id","relative_path","dataset_id","dataset_split","subject_assigned_split","sha256","view","width","height",
         "annotation_version","annotation_schema_version","annotation_status","class_reviews")}
     missing_fdis = [t["confirmed_fdi"] for t in teeth
                     if t["presence_status"] == "missing" and t["confirmed_fdi"] is not None]
     annotation.update(image_id=image.id, teeth=teeth, lesions=lesions,
                       missing=missing_fdis, missing_fdis=missing_fdis)
-    return Preview(image_id=image.id, stem=stem, yolo_filename=f"labels/{stem}.txt",
+    split = image.dataset_split
+    if split != "unassigned" and mock:
+        lines = []
+    prefix = f"{split}/" if split != "unassigned" else ""
+    if not prefix and stem.split("/")[0].casefold() in ("train", "val", "test", "unassigned"):
+        prefix = "unassigned/"
+    return Preview(image_id=image.id, stem=stem, yolo_filename=f"labels/{prefix}{stem}.txt",
                    yolo_lines=lines, yolo_eligible_for_negative=negative,
                    json_filename=f"annotations/{stem}.json", annotation_json=annotation,
                    has_valid_mask=bool(masks)), masks
@@ -86,12 +97,29 @@ def build(db, root, dataset, key, options):
         source_version=dataset.source_version, model="SegmentAnyTooth (MIT, Khoa D. Nguyen 2025)",
         weights="SegmentAnyTooth Non-Commercial Use License"))
     write(root,"classes.txt","\n".join(CLASSES)+"\n")
-    write(root,"data.yaml","nc: 4\nnames: "+json.dumps(CLASSES)+"\n")
+    splits = ("train", "val", "test")
+    for split in splits:
+        for kind in ("images", "labels"):
+            (root/kind/split).mkdir(parents=True)
+    # Omitting path makes Ultralytics resolve relative to the extracted YAML.
+    write(root, "data.yaml", "".join(f"{s}: images/{s}\n" for s in splits)
+          + "nc: 4\nnames: "+json.dumps(CLASSES)+"\n")
+    assignments = {}
     seen = set()
     images = db.scalars(select(Image).filter_by(dataset_id=dataset.id, deleted=False)
                         .order_by(Image.relative_path))
     for image in images:
+        split = image.dataset_split
+        if split not in (*splits, "unassigned"):
+            raise HTTPException(422, "Unknown split")
+        if split in splits:
+            for field, value in (("subject", image.subject_id), ("sha256", image.sha256)):
+                if value and assignments.setdefault((field, value), split) != split:
+                    raise HTTPException(409, f"Cross-split {field} conflict")
         p, masks = preview(db, image, options.include_whole_tooth, allow_mock=options.allow_mock)
+        assigned = p.annotation_json["subject_assigned_split"]
+        if assigned in splits and split in splits and split != assigned:
+            raise HTTPException(409, "Subject split conflict")
         if p.stem.casefold() in seen:
             raise HTTPException(409, f"Duplicate relative stem: {p.stem}")
         seen.add(p.stem.casefold())
@@ -99,7 +127,13 @@ def build(db, root, dataset, key, options):
         item = dict(image_id=image.id, relative_path=image.relative_path,
                     annotation_status=image.annotation_status, json_filename=p.json_filename,
                     overlap_pixels=0, status="skipped")
+        item["dataset_split"] = split
         if p.yolo_lines or p.yolo_eligible_for_negative:
+            if split in splits:
+                name = f"images/{split}/{p.stem}{Path(image.media_path).suffix}"
+                (root/name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(db.info["storage"]/image.media_path, root/name)
+                item["image_filename"] = name
             write(root,p.yolo_filename,"".join(line+"\n" for line in p.yolo_lines))
             manifest.exported_yolo_files.append(p.yolo_filename)
             item.update(status="positive" if p.yolo_lines else "negative",
