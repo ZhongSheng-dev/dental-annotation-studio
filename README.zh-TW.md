@@ -7,6 +7,10 @@
 在 Windows 本機整理口內照片。從匯入資料集、依 FDI 牙位逐顆複核，到將病灶區域連結至相關牙齒，最後匯出研究用標註。
 
 > **研究用途與非診斷聲明** — 本軟體僅供研究與資料集標註，**並非臨床診斷醫療器材**，亦不提供醫療建議。
+>
+> 所有標註（`caries`、`gingivitis`、`periodontitis`、`retained_root`、`missing`）僅記錄口內影像上肉眼可見之徵象，**不代表正式臨床診斷**。正式診斷須由合格牙醫師親自檢查，並視需要進行探診及／或放射線影像確認。
+
+**資料保護**：預設啟動時前後端僅綁定 `127.0.0.1`，使用本機 SQLite 與檔案儲存。研究團隊須於匯入前去識別化，確認同意範圍並遵循機構倫理審查（IRB）要求。匯出的影像 ZIP 仍屬敏感資料，請限制存取並僅透過核准的加密管道傳送。
 
 ## 全新 Windows 電腦的環境需求
 
@@ -119,9 +123,9 @@ segmentanytooth_yolo11_upper.pt
 
 ## 介面預覽
 
-以下截圖使用公開資料集的去識別化影像，呈現早期的雙畫布配置。目前預設為單一畫布。
+兩張截圖中的口內照均與 [SegmentAnyTooth `examples/front.jpg`](https://github.com/thangngoc89/SegmentAnyTooth/blob/main/examples/front.jpg) 相符（[Nguyen et al. (2025)](https://doi.org/10.1016/j.jds.2025.01.003)）。尚未確認照片的再散布許可，轉載前請先取得授權。
 
-![Dual-canvas workstation / 雙畫布工作站 1920×1080](docs/images/studio-preview-1920x1080.png)
+![Workstation / 工作站 1920×1080](docs/images/studio-preview-1920x1080.png)
 
 ![Laptop layout / 筆電版面 1366×768](docs/images/studio-preview-1366x768.png)
 
@@ -131,15 +135,17 @@ segmentanytooth_yolo11_upper.pt
 
 工作站原始碼採用 [MIT 授權條款](LICENSE)。第三方元件各自適用原有授權。
 
+Ultralytics YOLO 採 AGPL-3.0（或另購企業授權）。散布整合作品或提供網路服務前，請確認原始碼提供義務。HQ-SAM 採 Apache-2.0。詳見[合規紀錄](docs/COMPLIANCE_AUDIT.md)。
+
 ### 2. 外部預訓練模型
 
-[SegmentAnyTooth 原始碼](https://github.com/thangngoc89/SegmentAnyTooth/blob/main/LICENSE) 採用 MIT 授權。本專案**未附預訓練權重**（`segmentanytooth_*.pt`）。依 [SegmentAnyTooth 非商業使用授權條款](https://github.com/thangngoc89/SegmentAnyTooth/blob/main/SegmentAnyTooth_license_agreement.pdf)，權重僅供研究及其他非商業用途。商業使用須事先取得原作者明確許可。
+[SegmentAnyTooth 原始碼](https://github.com/thangngoc89/SegmentAnyTooth/blob/main/LICENSE) 採用 MIT 授權。本專案**未附預訓練權重**（`segmentanytooth_*.pt`）。依 [SegmentAnyTooth 非商業使用授權條款](https://github.com/thangngoc89/SegmentAnyTooth/blob/main/SegmentAnyTooth_license_agreement.pdf)，權重僅供內部研究、測試及評估。商用須另訂書面協議。依第 3.6 條，學術發表須引用 [Nguyen et al. (2025)](https://doi.org/10.1016/j.jds.2025.01.003) 並致謝開發者，公開論文及報告須於發布時立即送交計畫主持人。
 
 ### 3. 產生的標註檔案與來源資料集
 
-- **影像**：原始影像仍受各公開資料集或所屬機構的授權條款規範。本專案僅在 `docs/images/` 的去識別化介面截圖中呈現資料集影像。
+- **影像**：請遵守來源資料集及機構的授權條款。
 - **人工標註**：`labels/<stem>.txt` 與 `annotations/<stem>.json` 中的人工標註歸標註者或其所屬機構所有。JSON 記錄每顆牙的標註來源、是否為模擬資料及複核狀態（`source_type`、`is_from_mock`、`review_status`），以及檔案的標註結構版本（`annotation_schema_version`）。
-- **衍生遮罩**：使用 SegmentAnyTooth 預訓練權重產生的 `masks/<stem>_fdi.png`，請比照權重的非商業使用限制處理。若由另有獨立授權的模型產生，則依該模型的條款辦理。
+- **衍生遮罩**：第 3.2 條禁止以輸出（含預測及遮罩）訓練自己的相似演算法。用於下游病灶偵測訓練前，請與機構及計畫主持人確認適用範圍。
 
 ## 開發、架構與測試
 
