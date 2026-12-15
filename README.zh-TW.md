@@ -118,10 +118,6 @@ npm.cmd run test:e2e
 - **人工標註**：`labels/<stem>.txt` 與 `annotations/<stem>.json` 中的人工標註歸標註者或其所屬機構所有。JSON 記錄每顆牙的標註來源、是否為模擬資料及複核狀態（`source_type`、`is_from_mock`、`review_status`），以及檔案的標註結構版本（`annotation_schema_version`）。
 - **衍生遮罩**：使用 SegmentAnyTooth 預訓練權重產生的 `masks/<stem>_fdi.png`，請比照權重的非商業使用限制處理。若由另有獨立授權的模型產生，則依該模型的條款辦理。
 
-## 自願贊助開源維護
-
-可透過 [Ko-fi 自願贊助](https://ko-fi.com/liz82258)。贊助款僅用於維護採 MIT 授權的開源標註軟體。贊助不授予 SegmentAnyTooth 預訓練權重的商業使用權，不涉及銷售第三方醫療資料集，也不提供任何臨床或醫療服務。
-
 ## 設計文件
 
 [設計系統](DESIGN.md) · [介面改版計畫](UI_REDESIGN_PLAN.md)
