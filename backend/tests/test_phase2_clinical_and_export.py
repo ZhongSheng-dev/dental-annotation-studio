@@ -142,3 +142,16 @@ def test_drive_relative_export_rejected(client, uri):
         db.commit()
     assert client.get(uri + "/export-label").status_code == 422
     assert client.post(f"datasets/{dataset}/export/per-image", json={}).status_code == 422
+
+
+def test_region_export(client, uri):
+    ids = [client.post(uri+"/teeth", json=dict(confirmed_fdi=fdi, mapping_status="mapped"))
+           .json()["id"] for fdi in (11, 12)]
+    for kind, links in [("gingivitis", ids), ("periodontitis", [])]:
+        data = dict(BOX, lesion_type=kind, tooth_instance_ids=links)
+        client.post(uri+"/lesions", json=data).raise_for_status()
+    with archive(client, uri) as z:
+        regions = json.loads(z.read("annotations/a.json"))["lesions"]
+        assert [(l["tooth_instance_ids"], l["linked_fdis"]) for l in regions] == [
+            (ids, [11, 12]), ([], [])]
+        assert len(z.read("labels/a.txt").splitlines()) == 2

@@ -25,6 +25,7 @@ class Tooth(Box):
 
 
 class LesionPatch(Box):
+    tooth_instance_ids: list[str] | None = None
     lesion_type: Kind | None = None
     granularity: Granularity | None = None
     status: Status | None = None

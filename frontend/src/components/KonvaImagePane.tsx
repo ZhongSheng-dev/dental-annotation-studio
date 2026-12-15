@@ -15,7 +15,10 @@ import {
 } from '../utils/coordinates'
 import type { Box, Tooth, Lesion } from '../types/studio'
 
-const LESION_COLORS = {
+import { names } from './ImageSidebar'
+import { allowed } from '../utils/fdi'
+
+export const LESION_COLORS = {
   periodontitis: '#E36EA9',
   retained_root: '#56C6EC',
   caries: '#DC5353',
@@ -53,6 +56,8 @@ function Mark({ row, badge }: { row: (Tooth | Lesion) & Box; badge?: Point }) {
   const baseColor = isTooth ? TOOTH_SKY : LESION_COLORS[row.lesion_type]
   const strokeColor = selected ? ACCENT_TEAL : baseColor
   const b = shape(row)
+  const tag = isTooth ? '' : names[row.lesion_type]
+  const tagWidth = tag.length * 14 + 14
 
   useLayoutEffect(() => {
     if (editable && tr.current && ref.current) {
@@ -116,6 +121,14 @@ function Mark({ row, badge }: { row: (Tooth | Lesion) & Box; badge?: Point }) {
         />
       )}
 
+      {show && tag && (
+        <Group x={Math.max(0,Math.min(b.x,i.width-tagWidth*k))}
+          y={b.y >= 24*k ? b.y-24*k : b.y+3*k} scaleX={k} scaleY={k}
+          listening={!s.space} onClick={select}>
+          <Rect width={tagWidth} height={22} fill={baseColor} stroke="#10151e" cornerRadius={4}/>
+          <Text text={tag} x={7} y={4} fontStyle="bold" fontSize={14} fill="#090c12"/>
+        </Group>
+      )}
       {/* High-contrast FDI pill always stays at full opacity independent of mask opacity slider */}
       {label && (
         <Group
@@ -179,14 +192,15 @@ export function KonvaImagePane({
 }) {
   const s = useStudio()
   const i = s.image
+  const hidden = s.hideOverlay || s.original
   const v = s.view
   const badges = useMemo(() => {
-    if (!i || left || !s.labels || s.hideOverlay) return new Map<string, Point>()
+    if (!i || left || !s.labels || hidden) return new Map<string, Point>()
     const teeth = i.teeth.filter((t): t is Tooth & Box => t.bbox_x1 !== null && !!labelFdi(t))
     const positions = labelLayout(teeth, i, v.scale)
     return new Map(teeth.map((t, index) => [t.id, positions[index]]))
-  }, [i, left, s.labels, s.hideOverlay, v.scale])
-  const visible = !left && s.masksVisible && !s.hideOverlay
+  }, [i, left, s.labels, hidden, v.scale])
+  const visible = !left && s.masksVisible && !hidden
   const overlay = useMemo(() => i && visible && s.masks.length
     ? renderMasks(i,s.masks,i.teeth,s.selected,s.hoveredId) : undefined,
     [i,visible,s.masks,s.selected,s.hoveredId])
@@ -200,14 +214,14 @@ export function KonvaImagePane({
   useLayoutEffect(() => {
     gesture.current = null
     setDraft(null)
-  }, [i?.id, s.hideOverlay])
+  }, [i?.id, hidden])
 
   const pointer = (e: Konva.KonvaEventObject<MouseEvent>) =>
     e.target.getStage()!.getPointerPosition()!
 
   function move(e: Konva.KonvaEventObject<MouseEvent>) {
     const g = gesture.current
-    if (!g && i && s.mode==='quick' && !s.space && e.target===e.target.getStage()) {
+    if (!hidden && !g && i && s.mode==='quick' && !s.space && e.target===e.target.getStage()) {
       const hoveredId = hits(e)[0]?.id
       if (hoveredId!==s.hoveredId) setStudio({hoveredId})
     }
@@ -244,13 +258,14 @@ export function KonvaImagePane({
         },
       })
     } else if (s.mode === 'lesion') {
+      const gingival = !allowed(s.kind,'whole_tooth')
       s.edit({
         entity: 'lesions',
         data: {
           ...b,
-          tooth_instance_id: t?.id ?? null,
+          tooth_instance_id: gingival ? null : t?.id ?? null,
           lesion_type: s.kind,
-          granularity: 'lesion',
+          granularity: gingival ? 'gingival_region' : 'lesion',
           status: 'positive',
         },
       })
@@ -265,9 +280,9 @@ export function KonvaImagePane({
       data-testid={left ? 'canvas-original' : 'canvas-overlay'}
       data-mask-count={overlay?s.masks.length:0} data-fdi-count={badges.size}
       data-scale={v.scale} data-x={v.x} data-y={v.y}
-      data-hidden={s.hideOverlay} data-ready={!!bitmap}
+      data-hidden={hidden} data-ready={!!bitmap}
     >
-      <div className="caption">{left ? '原始影像' : '標註疊圖'}</div>
+      <div className="caption">{left || hidden ? '原始影像' : '標註疊圖'}</div>
       {/* Imaging Viewport Well */}
       <div
         className="surface relative flex-1 min-h-0 overflow-hidden bg-surface-well"
@@ -297,13 +312,13 @@ export function KonvaImagePane({
             onMouseDown={(e) => {
               if (e.evt.button === 2 || e.target !== e.target.getStage()) return
               const drag = s.space || e.evt.button === 1
+              if (!drag && hidden) return
               if (!drag && s.mode === 'quick') {
                 const candidates = hits(e)
                 setStudio({ selected: candidates.length===1 ? candidates[0].id : undefined,
                   overlapCandidates: candidates.length>1 ? candidates : [] })
                 return
               }
-              if (!drag && s.hideOverlay) return
               gesture.current = { start: pointer(e), pan: drag, view: v }
             }}
             onMouseMove={move}
@@ -318,12 +333,12 @@ export function KonvaImagePane({
               <Group x={v.x} y={v.y} scaleX={v.scale} scaleY={v.scale}>
                 <Image image={bitmap} width={i.width} height={i.height} listening={false} />
                 {overlay && <Image image={overlay} opacity={s.opacity} listening={false} />}
-                {!left && !s.hideOverlay && [...i.teeth, ...i.lesions]
+                {!left && !hidden && [...i.teeth, ...i.lesions]
                   .filter((r): r is (Tooth | Lesion) & Box => r.bbox_x1 !== null)
                   .map((r) => (
                     <Mark key={`${r.id}-${r.version}`} row={r} badge={badges.get(r.id)} />
                   ))}
-                {!s.hideOverlay && draft && (
+                {!hidden && draft && (
                   <Rect
                     {...shape(draft)}
                     stroke={ACCENT_TEAL}

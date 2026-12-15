@@ -29,7 +29,12 @@ export interface ToothRow extends Annotation {
  geometry_type:'bbox'|'none'|'mask';mask_path:Maybe
 }
 export interface Tooth extends ToothRow {confidence:number|null;has_mask:boolean;fdi_zh_tw:Maybe;fdi_en:Maybe;findings:Partial<Record<Kind,Lesion>>}
-export interface Lesion extends Annotation {tooth_instance_id:Maybe;lesion_type:Kind;granularity:'lesion'|'whole_tooth'|'gingival_region'|'tooth_level_only';status:Status;reviewer_id:Maybe}
+export interface Lesion extends Annotation {
+ tooth_instance_ids:string[]
+ linked_fdis:number[]
+ suggested_tooth_ids:string[]
+ suggested_teeth:{tooth_instance_id:string;confirmed_fdi:number|null;predicted_fdi:number|null;overlap_ratio:number;center_hit:boolean;distance_px:number}[]
+ tooth_instance_id:Maybe;lesion_type:Kind;granularity:'lesion'|'whole_tooth'|'gingival_region'|'tooth_level_only';status:Status;reviewer_id:Maybe}
 interface Original {id:string;image_id:string;source_format:string;original_class_id:Maybe;original_class_name:Maybe;original_annotation_json:unknown;original_granularity:string;normalized_class:Maybe;normalized_annotation_json:unknown;source_dataset:string;source_version:Maybe;coord_space_uncertain:boolean}
 interface Review {id:string;image_id:string;class_name:string;status:string;reviewer_id:Maybe}
 export interface ImageDetail extends ImageSummary {teeth:Tooth[];lesions:Lesion[];imported_annotations:Original[];class_reviews:Review[]}
@@ -37,7 +42,7 @@ export interface Audit {id:string;image_id:string;entity_type:string;entity_id:s
 export type Entity='images'|'teeth'|'lesions'
 export type Changes=Partial<Pick<ImageSummary,'subject_id'|'external_subject_key'|'dataset_split'|'view'|'annotation_status'> &
  Pick<ToothRow,keyof Box|'review_status'|'confirmed_fdi'|'mapping_status'|'presence_status'|'visibility_status'|'geometry_type'|'notes'> &
- Pick<Lesion,'tooth_instance_id'|'lesion_type'|'granularity'|'status'|'reviewer_id'>>
+ Pick<Lesion,'tooth_instance_ids'|'tooth_instance_id'|'lesion_type'|'granularity'|'status'|'reviewer_id'>>
 
 export interface InferenceStatus {
  real_adapter_available:boolean; weights_ready:boolean; missing_weights:string[]

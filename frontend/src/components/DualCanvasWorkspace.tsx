@@ -4,9 +4,9 @@ import { Layers, Maximize, Minimize, Scan, ZoomIn, ZoomOut } from 'lucide-react'
 import { useStudioStore as useStudio, mockActive, resizeView, setStudio } from '../store/useStudioStore'
 import { fit, zoom } from '../utils/coordinates'
 import { root } from '../api/client'
-import { KonvaImagePane } from './KonvaImagePane'
-import { Options } from './ImageSidebar'
-import { kinds, Kind } from '../types/studio'
+import { KonvaImagePane, LESION_COLORS } from './KonvaImagePane'
+import { names } from './ImageSidebar'
+import { kinds } from '../types/studio'
 
 const OVERLAY_TOGGLES = [
   { key: 'masksVisible' as const, label: '牙齒遮罩' },
@@ -73,9 +73,6 @@ export function DualCanvasWorkspace() {
     >
       <div className="hud">
         <div className="flex items-center gap-3">
-          {s.mode === 'lesion' &&
-            <select aria-label="繪製病灶類別" data-testid="lesion-type-select" className="field-select w-auto"
-              value={s.kind} onChange={e => setStudio({ kind: e.target.value as Kind })}><Options values={kinds}/></select>}
           <button className="layout-switch" data-testid="toggle-canvas-layout" title="切換畫布 (D)"
             aria-label="雙畫布" aria-pressed={s.canvasLayout === 'dual'}
             onClick={() => setStudio({canvasLayout: s.canvasLayout === 'single' ? 'dual' : 'single'})}>
@@ -122,15 +119,10 @@ export function DualCanvasWorkspace() {
         </div>
 
         <div className="flex items-center justify-end gap-3">
-          <button className="btn-ghost touch-none" aria-pressed={s.hideOverlay}
-            onPointerDown={e => {
-              if (e.button !== 0) return
-              e.currentTarget.setPointerCapture(e.pointerId)
-              setStudio({hideOverlay:true, hoveredId:undefined})
-            }}
-            onPointerUp={() => setStudio({hideOverlay:false})}
-            onLostPointerCapture={() => setStudio({hideOverlay:false})}>
-            {s.hideOverlay ? '已暫時隱藏疊圖 · 放開 H 恢復' : '按住隱藏疊圖 (H)'}
+          <button className="btn-secondary" data-testid="toggle-original" aria-pressed={s.original}
+            title="點擊切換原圖，按住 H 暫時查看"
+            onClick={() => setStudio({original:!s.original, hoveredId:undefined, overlapCandidates:[]})}>
+            {s.original ? '返回標註' : s.hideOverlay ? '已暫時隱藏疊圖' : '顯示原圖'} <kbd>H</kbd>
           </button>
           <button className="btn-ghost" onClick={() => display(true)}><Layers/>圖層</button>
           {layers && <Sheet title="疊圖顯示" close={() => display(false)} width={340}>
@@ -155,6 +147,12 @@ export function DualCanvasWorkspace() {
         </div>
       </div>
 
+      {s.mode === 'lesion' && <div className="lesion-tools" role="group" aria-label="繪製病灶類別">
+        <strong>畫病灶</strong>
+        {kinds.map(kind => <button key={kind} data-testid={'draw-'+kind} aria-pressed={s.kind===kind}
+          style={{borderColor:LESION_COLORS[kind], ...(s.kind===kind && {background:LESION_COLORS[kind]})}}
+          onClick={()=>setStudio({kind})}>{names[kind]}</button>)}
+      </div>}
       {mockActive(s) && <div className="mock-note text-center">Mock Mode · 模擬資料，僅供測試</div>}
       {/* Synchronized Dual Panes */}
       <div ref={ref} className={'flex-1 min-h-0 grid ' + (s.canvasLayout === 'dual' ? 'grid-cols-2' : 'grid-cols-1')}>

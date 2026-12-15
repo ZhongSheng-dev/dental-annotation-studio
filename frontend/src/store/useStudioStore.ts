@@ -32,7 +32,7 @@ interface State {
  runInference:(opts:InferenceOptions,view?:ImageDetail['view'])=>Promise<void>
  startBatchInference:(opts:BatchOptions)=>Promise<void>
  cancelBatchInference:()=>Promise<void>
- canvasLayout:'single'|'dual'; hideOverlay:boolean; inspectorOpen:boolean; hoveredId?:string
+ canvasLayout:'single'|'dual'; original:boolean; hideOverlay:boolean; inspectorOpen:boolean; hoveredId?:string
  prevTooth:()=>void; nextTooth:()=>void; nextUnreviewed:()=>void; confirmNext:()=>void
  datasets:Dataset[];dataset:string;catalog:Entry[];list:ImageSummary[];image?:ImageDetail;selected?:string
  mode:Mode;kind:Kind;space:boolean;view:Viewport;size:Size;opacity:number;labels:boolean;boxes:boolean;lesions:boolean
@@ -60,13 +60,14 @@ function fields(row:Tooth|Lesion):Changes{
   return {...common,...(row.source_type==='ai' && {review_status:row.review_status}),confirmed_fdi,mapping_status,presence_status,visibility_status,geometry_type}
  }
  const {tooth_instance_id,lesion_type,granularity,status,reviewer_id}=row
- return {...common,tooth_instance_id,lesion_type,granularity,status,reviewer_id}
+ return {...common,...(row.tooth_instance_ids ? {tooth_instance_ids:row.tooth_instance_ids} : {tooth_instance_id}),lesion_type,granularity,status,reviewer_id}
 }
 
 // Execute against the latest versions and return the inverse for the opposite stack.
 async function perform(image:ImageDetail,c:Command){
  const {entity,restore,alias}=c
  const data=c.data&&{...c.data}
+ if(data?.tooth_instance_ids)data.tooth_instance_ids=data.tooth_instance_ids.map(resolve)
  if(data?.tooth_instance_id)data.tooth_instance_id=resolve(data.tooth_instance_id)
  if(data&&!allowed(data.lesion_type??'',data.granularity??''))throw Error('牙齦炎與牙周病不可使用整牙框')
  const id=c.id&&resolve(c.id)
@@ -79,7 +80,7 @@ async function perform(image:ImageDetail,c:Command){
   inverse={entity,id:row.id,data:{view,dataset_split,subject_id,annotation_status}}
  }else if(row){
   inverse={entity,id:data?id:undefined,data:fields(row),alias:data?undefined:id,
-   restore:!data&&entity==='teeth'?image.lesions.filter(l=>l.tooth_instance_id===id):undefined}
+   restore:!data&&entity==='teeth'?image.lesions.filter(l=>l.tooth_instance_ids?.includes(id!) || l.tooth_instance_id===id):undefined}
  }else inverse={entity}
  const path='/'+entity+'/'+id
  const result=!data?await api.write(path+'?expected_version='+row!.version,'DELETE'):
@@ -94,7 +95,7 @@ async function perform(image:ImageDetail,c:Command){
   for(const l of restore){
    const finding=l.granularity==='tooth_level_only'
    await perform(current,finding?{entity:'lesions',alias:l.id,data:fields(l)}:
-    {entity:'lesions',id:l.id,data:{tooth_instance_id:result.id}})
+    {entity:'lesions',id:l.id,data:l.tooth_instance_ids?{tooth_instance_ids:l.tooth_instance_ids}:{tooth_instance_id:result.id}})
   }
  }
  const parent=row&&'granularity' in row&&row.granularity==='tooth_level_only'?row.tooth_instance_id:undefined
@@ -154,7 +155,7 @@ export const useStudioStore=create<State>((set,get)=>{
  }
  return {
   masks:[],masksVisible:true,overlapCandidates:[],mockRunning:false,
-  canvasLayout:'single', hideOverlay:false, inspectorOpen:true, hoveredId:undefined,
+  canvasLayout:'single', original:false, hideOverlay:false, inspectorOpen:true, hoveredId:undefined,
   prevTooth:()=>navigate(-1), nextTooth:()=>navigate(1),
   nextUnreviewed:()=>navigate(1,true), confirmNext:()=>navigate(1,true,true),
   datasets:[],dataset:'',catalog:[],list:[],filters:empty,mode:'quick',kind:'caries',space:false,

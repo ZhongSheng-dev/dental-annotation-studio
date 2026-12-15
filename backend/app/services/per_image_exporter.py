@@ -36,13 +36,14 @@ def preview(db, image, include_whole_tooth=False, include_unreviewed_ai=False, a
     fdis = {t["id"]: t["confirmed_fdi"] for t in teeth}
     lesions = []
     for lesion in data["lesions"]:
-        link = lesion["tooth_instance_id"]
-        if link not in fdis:
-            if lesion["granularity"] == "tooth_level_only":
-                continue
-            # Keep human boxes without pointing at a tooth absent from the export.
-            link = None
-        lesions.append(dict(lesion, tooth_instance_id=link, confirmed_fdi=fdis.get(link)))
+        ids = [k for k in lesion["tooth_instance_ids"] if k in fdis]
+        if not ids and lesion["granularity"] == "tooth_level_only":
+            continue
+        link = ids[0] if len(ids) == 1 else None
+        lesion.pop("suggested_teeth")
+        lesion.pop("suggested_tooth_ids")
+        lesions.append(dict(lesion, tooth_instance_id=link, confirmed_fdi=fdis.get(link),
+                            tooth_instance_ids=ids, linked_fdis=[fdis[k] for k in ids if fdis[k]]))
     masks = [t for t in teeth if t["has_mask"] and not t["is_from_mock"]
              and t["confirmed_fdi"] and t["review_status"] in ("confirmed","corrected")
              and t["presence_status"] == "present"]

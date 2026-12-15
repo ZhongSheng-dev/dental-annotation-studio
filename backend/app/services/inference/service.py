@@ -1,14 +1,13 @@
 import gc
-from collections import defaultdict
 import cv2
 import numpy as np
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from ...models.base import new_id
-from ...models.entities import Image, InferenceRun, Lesion, ToothPrediction, ToothInstance
+from ...models.entities import Image, InferenceRun, ToothPrediction, ToothInstance
 from ...schemas.inference import RunResponse
-from ..annotation_service import COORDS, get, row
+from ..annotation_service import COORDS, get, row, detach_tooth
 from ..mask_codec import save_mask
 from .base import validate_view
 from .mock_adapter import MockToothSegmentationAdapter
@@ -23,19 +22,10 @@ def response(db, run, cached):
 
 
 def retire_unreviewed(db, image_id):
-    linked = defaultdict(list)
-    for lesion in db.scalars(select(Lesion).filter_by(image_id=image_id, deleted=False)
-                             .where(Lesion.tooth_instance_id.is_not(None))):
-        linked[lesion.tooth_instance_id].append(lesion)
     for tooth in db.scalars(select(ToothInstance).filter_by(
             image_id=image_id, source_type="ai", review_status="unreviewed", deleted=False)):
-        lesions = linked[tooth.id]
-        # A tooth-level finding has no independent geometry, so keep its anchor.
-        if any(l.granularity == "tooth_level_only" for l in lesions):
+        if not detach_tooth(db, tooth, retiring=True):
             continue
-        for lesion in lesions:
-            lesion.tooth_instance_id = None
-            lesion.version += 1
         tooth.deleted = True
         tooth.version += 1
 

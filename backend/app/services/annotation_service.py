@@ -1,6 +1,8 @@
 from collections import Counter
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, delete, literal_column
+from ..models.entities import LesionToothRelation as Relation
+from .spatial_matcher import GINGIVAL, suggest_teeth
 from ..models.entities import (Image, ToothInstance, Lesion, Subject,
                                ImportedAnnotation, ImageClassReview, InferenceRun, ToothPrediction)
 from ..schemas.common import valid_box
@@ -94,6 +96,60 @@ def validate(db, image, obj):
         raise HTTPException(422, "Invalid bounding box")
 
 
+def prepare_links(db, image, obj, data, edit):
+    ids = data.pop("tooth_instance_ids", None)
+    if (not obj.id and data["granularity"] == "lesion" and
+            "granularity" not in edit.model_fields_set and data["lesion_type"] in GINGIVAL):
+        data["granularity"] = "gingival_region"
+    if ids is None:
+        if "tooth_instance_id" not in data:
+            return None
+        single = data["tooth_instance_id"]
+        ids = [] if single is None else [single]
+    ids = list(dict.fromkeys(ids))
+    for key in ids:
+        if get(db, ToothInstance, key).image_id != image.id:
+            raise HTTPException(422, "Tooth belongs to another image")
+    data["tooth_instance_id"] = ids[0] if len(ids) == 1 else None
+    return ids
+
+
+def enrich(db, lesions, teeth):
+    fdis = {t["id"]: t["confirmed_fdi"] for t in teeth}
+    cache = {}
+    links = {}
+    if lesions:
+        rows = select(Relation).where(Relation.lesion_id.in_([l["id"] for l in lesions]))
+        for rel in db.scalars(rows.order_by(literal_column("rowid"))):
+            links.setdefault(rel.lesion_id, []).append(rel.tooth_instance_id)
+    for l in lesions:
+        single = l["tooth_instance_id"]
+        ids = links.get(l["id"], [single] if single else [])
+        suggestions = [] if l["granularity"] == "tooth_level_only" else suggest_teeth(
+            [l[k] for k in COORDS], l["lesion_type"], teeth, db.info["storage"], cache)
+        l.update(tooth_instance_ids=ids, linked_fdis=[fdis[k] for k in ids if fdis.get(k)],
+                 suggested_teeth=suggestions,
+                 suggested_tooth_ids=[t["tooth_instance_id"] for t in suggestions])
+
+
+def detach_tooth(db, tooth, retiring=False):
+    linked = select(Relation.lesion_id).filter_by(tooth_instance_id=tooth.id)
+    lesions = list(db.scalars(select(Lesion).filter_by(image_id=tooth.image_id, deleted=False)
+                    .where((Lesion.tooth_instance_id == tooth.id) | Lesion.id.in_(linked))))
+    if retiring and any(l.granularity == "tooth_level_only" for l in lesions):
+        return False
+    for lesion in lesions:
+        ids = list(db.scalars(select(Relation.tooth_instance_id).filter_by(
+            lesion_id=lesion.id).where(Relation.tooth_instance_id != tooth.id)))
+        if lesion.granularity == "tooth_level_only":
+            lesion.deleted = True
+        else:
+            lesion.tooth_instance_id = ids[0] if len(ids) == 1 else None
+        lesion.version += 1
+    db.execute(delete(Relation).filter_by(tooth_instance_id=tooth.id))
+    return True
+
+
 def save(db, image, obj, edit):
     if obj.id:
         check(obj, edit.expected_version)
@@ -102,6 +158,10 @@ def save(db, image, obj, edit):
     else:
         data = edit.model_dump(exclude={"reviewer_id", "expected_version"})
         obj.image_id = image.id
+    ids = None
+    if isinstance(obj, Lesion):
+        with db.no_autoflush:
+            ids = prepare_links(db, image, obj, data, edit)
     if isinstance(obj, Lesion) and edit.reviewer_id is not None:
         obj.reviewer_id = edit.reviewer_id
     if isinstance(obj, ToothInstance):
@@ -122,19 +182,23 @@ def save(db, image, obj, edit):
         validate(db, image, obj)
     db.add(obj)
     bump(db, image, edit.reviewer_id)
-    return row(obj)
+    result = row(obj)
+    if isinstance(obj, Lesion):
+        if ids is not None:
+            db.execute(delete(Relation).filter_by(lesion_id=obj.id))
+            db.add_all(Relation(lesion_id=obj.id, tooth_instance_id=k) for k in ids)
+            db.flush()
+        enrich(db, [result], children(db, ToothInstance, image, deleted=False))
+    return result
 
 
 def remove(db, obj, reviewer, expected):
     check(obj, expected)
     image = get(db, Image, obj.image_id)
     if isinstance(obj, ToothInstance):
-        for lesion in db.scalars(select(Lesion).filter_by(tooth_instance_id=obj.id, deleted=False)):
-            if lesion.granularity == "tooth_level_only":
-                lesion.deleted = True
-            else:
-                lesion.tooth_instance_id = None
-            lesion.version += 1
+        detach_tooth(db, obj)
+    elif isinstance(obj, Lesion):
+        db.execute(delete(Relation).filter_by(lesion_id=obj.id))
     obj.deleted = True
     obj.version += 1
     bump(db, image, reviewer)
@@ -158,6 +222,7 @@ def summary(db, image):
 def detail(db, image):
     teeth = children(db, ToothInstance, image, deleted=False)
     lesions = children(db, Lesion, image, deleted=False)
+    enrich(db, lesions, teeth)
     run = db.scalar(select(InferenceRun).filter_by(image_id=image.id)
                     .order_by(InferenceRun.created_at.desc()).limit(1))
     scores = dict(db.execute(select(ToothPrediction.id, ToothPrediction.confidence)

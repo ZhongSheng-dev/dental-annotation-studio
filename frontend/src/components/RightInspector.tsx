@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Plus, Trash2, SlidersHorizontal } from 'lucide-react'
 import { Sheet } from './Sheet'
 import { tooth, lesion, setStudio, useStudioStore as useStudio } from '../store/useStudioStore'
-import { Changes, Kind, kinds, statuses, Status, type Tooth } from '../types/studio'
+import { Changes, kinds, statuses, type Tooth } from '../types/studio'
 import { coords } from '../utils/coordinates'
 import { allowed } from '../utils/fdi'
 import { Options, names } from './ImageSidebar'
@@ -25,7 +25,19 @@ export function RightInspector() {
 
   const patch = (data: Changes) => s.edit({ entity: t ? 'teeth' : 'lesions', id: r?.id, data })
 
-  const linked = i?.teeth.find((x) => x.id === l?.tooth_instance_id)
+  const ids = l?.tooth_instance_ids ?? []
+  const suggested = l?.suggested_teeth ?? []
+  const ranked = suggested.flatMap(c => i?.teeth.filter(x => x.id===c.tooth_instance_id) ?? [])
+  const others = i?.teeth.filter(x => !ranked.includes(x)) ?? []
+  const chip = (x: Tooth) => {
+    const active = ids.includes(x.id)
+    const hint = suggested.find(c=>c.tooth_instance_id===x.id)
+    return <button key={x.id} aria-pressed={active} data-testid={'link-'+x.id}
+      title={hint ? '重疊 '+Math.round(hint.overlap_ratio*100)+'% · '+hint.distance_px.toFixed(1)+' px' : undefined}
+      onClick={()=>patch({tooth_instance_ids:active ? ids.filter(id=>id!==x.id) : [...ids,x.id]})}>
+      {hint && '建議 '}{displayFdi(x)==='—' ? '#'+(i!.teeth.indexOf(x)+1) : displayFdi(x)}
+    </button>
+  }
   const records = [
     ...(i?.teeth ?? []),
     ...(i?.lesions.filter((x) => x.granularity !== 'tooth_level_only') ?? []),
@@ -87,22 +99,46 @@ export function RightInspector() {
             </div>
           </fieldset>)}
         <button className="btn-primary w-full" data-testid="confirm-next-tooth" onClick={s.confirmNext}>確認並下一顆 <kbd>Enter</kbd></button>
-        {s.mode !== 'quick' && <p>{s.mode === 'lesion' ? '新病灶會連結至目前牙位' :
+        {s.mode !== 'quick' && <p>{s.mode === 'lesion' ? '牙齦炎與牙周病預設不綁定牙齒' :
           t.source_type==='ai' ? 'AI 遮罩位置固定' : t.geometry_type === 'none' ? '下一個牙齒框會套用至目前牙位' : '拖曳控制點調整牙齒框'}</p>}
       </> : l ? <>
-        <div className="identity"><h2>{names[l.lesion_type]} · {names[l.status]}</h2>
-          {linked && <button className="text-accent" onClick={() => setStudio({selected: linked.id})}>返回 FDI {displayFdi(linked)} {linked.fdi_zh_tw}</button>}
-        </div>
-        <p>{names[l.granularity]}　{Object.values(coords(l)).map(v => v?.toFixed(1)).join(', ')} px</p>
+        <fieldset disabled={!!s.pending} className="lesion-edit">
+          <legend>病灶類型</legend>
+          <div className="choices">{kinds.map(k=>
+            <button key={k} data-testid={'type-'+k} aria-pressed={l.lesion_type===k}
+              onClick={()=>patch({lesion_type:k, granularity:allowed(k,'whole_tooth')?'lesion':'gingival_region'})}>
+              {names[k]}</button>)}</div>
+          <div className="choices" aria-label="標註顆粒度">
+            {(['lesion','gingival_region','whole_tooth'] as const).map(g=>
+              <button key={g} data-testid={'region-'+g} disabled={!allowed(l.lesion_type,g)}
+                aria-pressed={l.granularity===g} onClick={()=>patch({granularity:g})}>
+                {g==='lesion'?'病灶區域':names[g]}</button>)}
+          </div>
+          <div className="findings" aria-label="判讀狀態">{statuses.map(status=>
+            <button key={status} aria-pressed={l.status===status}
+              onClick={()=>patch({status})}>{names[status]}</button>)}</div>
+          <strong>關聯牙齒 · 已選 {ids.length}</strong>
+          <div className="choices">
+            <button data-testid="unlink-all" aria-pressed={!ids.length}
+              onClick={()=>patch({tooth_instance_ids:[]})}>不綁定牙齒（牙齦／黏膜區域）</button>
+            {ranked.map(chip)}
+            {others.filter(x=>ids.includes(x.id)).map(chip)}
+          </div>
+          {others.some(x=>!ids.includes(x.id)) && <details>
+            <summary>其他牙齒</summary>
+            <div className="choices">{others.filter(x=>!ids.includes(x.id)).map(chip)}</div>
+          </details>}
+        </fieldset>
+        <TextEdit key={l.id} value={l.notes} save={notes => patch({notes})} label="臨床備註"/>
       </> : <p>{!i ? '匯入資料集後即可開始標註' : s.mode === 'quick' ? '新增牙位可直接記錄缺牙或不可見，無需畫框。' : '畫框後可在這裡編輯標註。'}</p>}
       {r && <div className="flex items-center gap-2">
-        <button className="btn-secondary flex-1" data-testid="details" onClick={() => open('details')}><SlidersHorizontal/>{t ? '牙齒狀態' : '編輯病灶'}</button>
+        {t && <button className="btn-secondary flex-1" data-testid="details" onClick={() => open('details')}><SlidersHorizontal/>牙齒狀態</button>}
         <button className="btn-danger-ghost" title="刪除標註 (Delete)" aria-label="刪除" onClick={s.remove}><Trash2/></button>
       </div>}
       {(panel === 'new' || panel === 'change') && <Sheet width={840} close={close} title={panel === 'new' ? '新增牙位' : '指定牙位'}>
         <FdiOdontogram change={panel === 'change'} close={close}/>
       </Sheet>}
-      {panel === 'details' && r && <Sheet title={t ? '牙齒狀態 · FDI ' + (t.confirmed_fdi ?? '—') : '編輯病灶'} close={close}>
+      {panel === 'details' && t && <Sheet title={'牙齒狀態 · FDI ' + (t.confirmed_fdi ?? '—')} close={close}>
         {t && <>
         <div className="grid grid-cols-2 gap-4 pt-0.5">
           <label className="flex flex-col gap-1.5 text-[13px] text-ink-secondary">
@@ -193,67 +229,8 @@ export function RightInspector() {
           <span>使用牙齒框標記整牙齲齒</span>
         </button>
         </>}
-        {l && (
-        <div className="grid grid-cols-2 gap-4">
-          <label className="flex flex-col gap-1.5 text-[13px] text-ink-secondary">
-            <span>病灶類型</span>
-            <select
-              aria-label="病灶類型"
-              value={l.lesion_type}
-              onChange={(e) => patch({ lesion_type: e.target.value as Kind })}
-              className="field-select"
-            >
-              <Options values={kinds.filter((k) => allowed(k, l.granularity))} />
-            </select>
-          </label>
-          <label className="flex flex-col gap-1.5 text-[13px] text-ink-secondary">
-            <span>標註顆粒度</span>
-            <select
-              aria-label="標註顆粒度"
-              value={l.granularity}
-              onChange={(e) =>
-                patch({ granularity: e.target.value as typeof l.granularity })
-              }
-              className="field-select"
-            >
-              <Options
-                values={['lesion', 'gingival_region', 'whole_tooth'].filter((g) =>
-                  allowed(l.lesion_type, g),
-                )}
-              />
-            </select>
-          </label>
-          <label className="flex flex-col gap-1.5 text-[13px] text-ink-secondary">
-            <span>判讀狀態</span>
-            <select
-              aria-label="病灶判讀狀態"
-              value={l.status}
-              onChange={(e) => patch({ status: e.target.value as Status })}
-              className="field-select"
-            >
-              <Options values={statuses} />
-            </select>
-          </label>
-          <label className="flex flex-col gap-1.5 text-[13px] text-ink-secondary">
-            <span>關聯牙齒</span>
-            <select
-              aria-label="關聯牙齒"
-              value={linked?.id ?? ''}
-              onChange={(e) => patch({ tooth_instance_id: e.target.value || null })}
-              className="field-select"
-            >
-              <option value="">未連結牙齒</option>
-              {i?.teeth.map((x, n) => (
-                <option key={x.id} value={x.id}>
-                  #{n + 1} FDI {displayFdi(x)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        )}
         <label className="block mt-4">臨床備註
-          <TextEdit key={r.id} value={r.notes} save={notes => patch({notes})} label="臨床備註"/>
+          <TextEdit key={t.id} value={t.notes} save={notes => patch({notes})} label="臨床備註"/>
         </label>
       </Sheet>}
     </aside>

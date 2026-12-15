@@ -215,3 +215,19 @@ dialog::backdrop { background: rgba(9,14,16,.65); }
   .mast .tools button { padding-inline: 10px; }
   .mast .dataset { width: 140px; }
 }
+
+.lesion-tools, .choices { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.lesion-tools { justify-content: center; padding: 6px; gap: 10px; }
+.lesion-tools button, .choices button {
+  @apply bg-surface-elevated border border-border-whisper;
+  border-radius: 6px; padding: 5px 9px; font-size: 13px;
+}
+.lesion-tools button { font-size: 14px; font-weight: 700; }
+.lesion-tools button[aria-pressed=true] { color: #090c12; }
+.choices button[aria-pressed=true], .hud .btn-secondary[aria-pressed=true] {
+  @apply text-accent bg-accent/10 border-accent;
+}
+.lesion-edit > * + * { margin-top: 9px; }
+.lesion-edit strong { display: block; }
+.lesion-edit summary { cursor: pointer; font-size: 13px; }
+.lesion-edit button:disabled { opacity: .45; }

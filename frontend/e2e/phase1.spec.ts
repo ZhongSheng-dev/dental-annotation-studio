@@ -12,6 +12,14 @@ test('live dental annotations, responsive viewports, and reload persistence', as
   const name = 'Studio Redesign E2E ' + Date.now()
 
   await page.setViewportSize({ width: 1600, height: 900 })
+  await page.addInitScript(()=>{
+    const proto = CanvasRenderingContext2D.prototype
+    const draw = proto.fillText
+    proto.fillText = function(text,x,y,maxWidth){
+      if (['牙齦炎','齲齒'].includes(text)) this.canvas.dataset.lesion = text
+      draw.call(this,text,x,y,maxWidth)
+    }
+  })
   await page.goto('/')
 
   // 1. Import 5 real intraoral images from D:\SegmentAnyTooth\examples
@@ -184,6 +192,14 @@ test('live dental annotations, responsive viewports, and reload persistence', as
       (surface.height/2 - Number(el.dataset.y))/scale].map(v => v.toFixed(4))
   })
   const before = await observation()
+  await by('toggle-original').click()
+  await page.keyboard.press('h')
+  await expect(overlayPane).toHaveAttribute('data-hidden','true')
+  await expect(overlayPane).toHaveAttribute('data-fdi-count','0')
+  await by('toggle-original').click()
+  await expect(overlayPane).toHaveAttribute('data-hidden','false')
+  await expect(record).toHaveValue(tooth.id)
+  await expect.poll(observation).toEqual(before)
   await page.keyboard.press('d')
   await expect(pane).toHaveCount(0)
   await expect.poll(observation).toEqual(before)
@@ -199,8 +215,11 @@ test('live dental annotations, responsive viewports, and reload persistence', as
   await page.keyboard.press('0')
 
   // 8. Detailed Gingivitis lesion bbox
+  await by('mode-manual').click()
+  const adjacent = await save(()=>draw(32,85))
   await by('mode-lesion').click()
-  await by('lesion-type-select').selectOption('gingivitis')
+  await by('draw-caries').click()
+  await by('draw-gingivitis').click()
   const lesion = await save(() => draw(20, 4, 6))
   await expect(page.getByLabel('選取標註')).toHaveValue(lesion.id)
   const stage = (await overlayPane.locator('canvas').first().boundingBox())!
@@ -214,9 +233,30 @@ test('live dental annotations, responsive viewports, and reload persistence', as
   })
   expect(resized.id).toBe(lesion.id)
   expect(resized.bbox_x2).toBeGreaterThan(lesion.bbox_x2)
-  await by('details').click()
-  await expect(page.getByLabel('標註顆粒度').locator('option[value="whole_tooth"]')).toHaveCount(0)
-  await close()
+  expect(lesion.granularity).toBe('gingival_region')
+  expect(lesion.tooth_instance_ids).toEqual([])
+  const overlay = overlayPane.locator('canvas').first()
+  await expect(overlay).toHaveAttribute('data-lesion','牙齦炎')
+  await save(()=>by('type-caries').click())
+  await expect(overlay).toHaveAttribute('data-lesion','齲齒')
+  await save(()=>by('type-gingivitis').click())
+  await expect(overlay).toHaveAttribute('data-lesion','牙齦炎')
+  await expect(by('region-whole_tooth')).toBeDisabled()
+  await save(()=>by('link-'+tooth.id).click())
+  if (!await by('link-'+adjacent.id).isVisible()) await page.getByText('其他牙齒').click()
+  const multi = await save(()=>by('link-'+adjacent.id).click())
+  expect(multi.tooth_instance_ids).toEqual([tooth.id,adjacent.id])
+  expect((await save(()=>by('unlink-all').click())).tooth_instance_ids).toEqual([])
+
+  for (const vp of VIEWPORTS) {
+    await page.setViewportSize(vp)
+    await by('zoom-fit-btn').click()
+    await expect(by('unlink-all')).toBeInViewport()
+    await expect(by('draw-other_visible_finding')).toBeInViewport()
+    expect(await page.locator('.review,.hud,.lesion-tools').evaluateAll(nodes =>
+      nodes.every(n => n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight))).toBe(true)
+    await page.screenshot({path:info.outputPath('lesion-'+vp.name+'.png')})
+  }
 
   // 9. Switch to second image and back to verify navigation
   for (const index of [1, 0]) {
@@ -234,7 +274,7 @@ test('live dental annotations, responsive viewports, and reload persistence', as
   // 10. Reload browser and verify full SQLite persistence
   await page.reload()
   await expect(by('canvas-overlay')).toHaveAttribute('data-ready', 'true')
-  await page.getByLabel('選取標註').selectOption(tooth.id)
+  await page.getByLabel('選取標註').selectOption(tooth.id,{timeout:10000})
   await expect(by('quick-caries-positive')).toHaveAttribute('aria-pressed','true')
   await expect(by('quick-gingivitis-negative')).toHaveAttribute('aria-pressed','true')
 
@@ -264,9 +304,9 @@ test('live dental annotations, responsive viewports, and reload persistence', as
   expect(detail.lesions).toContainEqual(
     expect.objectContaining({
       bbox_x2: resized.bbox_x2,
-      tooth_instance_id: tooth.id,
+      tooth_instance_id: null, tooth_instance_ids: [],
       lesion_type: 'gingivitis',
-      granularity: 'lesion',
+      granularity: 'gingival_region',
     }),
   )
 

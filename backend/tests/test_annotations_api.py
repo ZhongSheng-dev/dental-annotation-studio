@@ -157,3 +157,30 @@ def test_subject_reload_and_progress(client, uri):
     dataset, = client.get("datasets").json()
     assert dataset["image_count"] == 1
     assert dataset["status_counts"] == dict(draft=0, reviewed=0, verified=1, needs_review=0)
+
+
+def test_region_links(client, uri):
+    ids = [client.post(uri+"/teeth", json=dict(BOX, bbox_x1=x, bbox_x2=x+40,
+           geometry_type="bbox", mapping_status="mapped", confirmed_fdi=fdi)).json()["id"]
+           for x, fdi in [(0,11),(42,12)]]
+    region = client.post(uri+"/lesions", json=dict(BOX, bbox_x2=40, lesion_type="gingivitis")).json()
+    assert region["granularity"] == "gingival_region"
+    assert region["suggested_tooth_ids"] == ids and region["tooth_instance_ids"] == []
+    url = "lesions/"+region["id"]
+    linked = client.patch(url, json=dict(tooth_instance_ids=ids)).json()
+    assert linked["linked_fdis"] == [11,12] and linked["tooth_instance_id"] is None
+    assert client.patch(url, json=dict(status="negative")).json()["tooth_instance_ids"] == ids
+    assert client.delete("teeth/"+ids[0]).is_success
+    assert client.get(uri).json()["lesions"][0]["tooth_instance_id"] == ids[1]
+    assert client.patch(url, json=dict(tooth_instance_id=None)).json()["linked_fdis"] == []
+
+
+def test_mask_matching():
+    import numpy as np
+    from app.services.spatial_matcher import metrics
+    mask = np.zeros((10,10), dtype=np.uint8)
+    mask[:, 7:] = 1
+    assert metrics((10,10,15,15), (10,10,20,20), mask) == dict(
+        overlap_ratio=0, center_hit=False, distance_px=2)
+    assert metrics((16,10,18,15), (10,10,20,20), mask) == dict(
+        overlap_ratio=.5, center_hit=True, distance_px=0)
