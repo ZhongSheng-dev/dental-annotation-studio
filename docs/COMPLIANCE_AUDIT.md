@@ -21,7 +21,7 @@ The real adapter imports YOLO in-process. MIT code can enter an AGPL-covered com
 
 ## Preview rights / 預覽照片
 
-Both studio previews match [examples/front.jpg](https://github.com/thangngoc89/SegmentAnyTooth/blob/main/examples/front.jpg). The code license and weight agreement do not establish photo consent or republication rights. Obtain documented clearance or replace the photo with original synthetic artwork.
+We replaced `docs/images/studio-preview-1920x1080.png` and `docs/images/studio-preview-1366x768.png` with screenshots of an AI-generated synthetic intraoral photograph created with Nano Banana 3 and manually annotated for demonstration. Neither screenshot contains real patient data, third-party dataset imagery, or SegmentAnyTooth model outputs. This resolves the previous photograph’s redistribution risk in the working tree. Earlier Git commits remain unchanged and still contain the previous previews.
 
 ## Packaging / 封裝
 

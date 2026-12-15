@@ -121,11 +121,11 @@ Import reads sibling `yolo/` labels. Assign `valid` to `val` manually. Missing a
 
 ## Interface previews
 
-The photograph in both previews matches [SegmentAnyTooth `examples/front.jpg`](https://github.com/thangngoc89/SegmentAnyTooth/blob/main/examples/front.jpg) ([Nguyen et al. (2025)](https://doi.org/10.1016/j.jds.2025.01.003)). Photo redistribution rights remain unverified. Obtain permission before republishing.
+Both screenshots use an AI-generated synthetic intraoral photograph created with Nano Banana 3 and manual demo annotations. They contain no real patient data, third-party dataset imagery, or SegmentAnyTooth model outputs.
 
-![Workstation / 工作站 1920×1080](docs/images/studio-preview-1920x1080.png)
+![Single-canvas workstation 1920×1080](docs/images/studio-preview-1920x1080.png)
 
-![Laptop layout / 筆電版面 1366×768](docs/images/studio-preview-1366x768.png)
+![Dual-canvas laptop layout 1366×768](docs/images/studio-preview-1366x768.png)
 
 ## Three-Tier Licensing & Generated Annotation Files Notice
 

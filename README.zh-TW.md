@@ -123,11 +123,11 @@ segmentanytooth_yolo11_upper.pt
 
 ## 介面預覽
 
-兩張截圖中的口內照均與 [SegmentAnyTooth `examples/front.jpg`](https://github.com/thangngoc89/SegmentAnyTooth/blob/main/examples/front.jpg) 相符（[Nguyen et al. (2025)](https://doi.org/10.1016/j.jds.2025.01.003)）。尚未確認照片的再散布許可，轉載前請先取得授權。
+兩張截圖均使用 Nano Banana 3 以 AI 生成的合成口內照，搭配手動示範標註。截圖不含真實病患資料、第三方資料集影像或 SegmentAnyTooth 模型輸出。
 
-![Workstation / 工作站 1920×1080](docs/images/studio-preview-1920x1080.png)
+![單畫布工作站 1920×1080](docs/images/studio-preview-1920x1080.png)
 
-![Laptop layout / 筆電版面 1366×768](docs/images/studio-preview-1366x768.png)
+![雙畫布筆電版面 1366×768](docs/images/studio-preview-1366x768.png)
 
 ## 三層授權與產生的標註檔案說明
 
