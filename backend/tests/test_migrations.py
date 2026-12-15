@@ -23,6 +23,41 @@ def test_fresh_migration(settings):
     engine.dispose()
 
 
+def test_upgrade_with_links(settings):
+    from alembic import command
+    from alembic.config import Config
+    from app.core.config import ROOT
+    from app.models.entities import Dataset, Image
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+
+    engine = make_engine(settings)
+    with engine.begin() as conn:
+        config = Config(str(ROOT/"alembic.ini"))
+        config.attributes["connection"] = conn
+        command.upgrade(config, "0001")
+        conn.execute(Dataset.__table__.insert().values(id="d",name="test"))
+        conn.execute(Image.__table__.insert().values(id="i",dataset_id="d",relative_path="a.jpg",
+                     media_path="a",thumbnail_path="b",width=1,height=1,sha256="a",dhash="b"))
+        conn.exec_driver_sql("INSERT INTO tooth_instances (id,image_id,source_type,mapping_status,"
+                             "presence_status,visibility_status,geometry_type,version,deleted) "
+                             "VALUES ('t','i','manual','unknown','present','visible','none',1,0)")
+        conn.exec_driver_sql("INSERT INTO lesions (id,image_id,tooth_instance_id,lesion_type,"
+                             "granularity,status,version,deleted) "
+                             "VALUES ('l','i','t','caries','tooth_level_only','positive',1,0)")
+        conn.exec_driver_sql("INSERT INTO lesion_tooth_relations VALUES ('l','t','r')")
+    migrate(engine)
+    with engine.begin() as conn:
+        assert conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar()=="0002"
+        assert conn.exec_driver_sql("PRAGMA foreign_key_check").all()==[]
+        assert conn.exec_driver_sql("SELECT * FROM lesion_tooth_relations").all()==[("l","t","r")]
+        with pytest.raises(IntegrityError):
+            conn.exec_driver_sql("UPDATE tooth_instances SET geometry_type='mask'")
+        with pytest.raises(IntegrityError):
+            conn.exec_driver_sql("UPDATE lesions SET lesion_type='periodontitis',granularity='whole_tooth'")
+    engine.dispose()
+
+
 def test_restart(settings, source):
     with TestClient(create_app(settings)) as c:
         assert c.get("/api/v1/health").json()["host_policy"] == "localhost-only"

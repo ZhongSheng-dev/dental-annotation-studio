@@ -96,6 +96,14 @@ class InferenceRun(Base):
     image_id = ref("images")
     model_version = required()
     status = required()
+    view = required(String, "unknown")
+    is_mock = required(Boolean, False)
+    adapter_name = Column(String)
+    device = Column(String)
+    precision = Column(String)
+    elapsed_ms = Column(Integer)
+    peak_vram_mb = Column(Float)
+    created_at = required(String, lambda: datetime.now(timezone.utc).isoformat())
     parameters_json = Column(JSON)
 
 
@@ -105,6 +113,10 @@ class ToothPrediction(Box, Base):
     predicted_fdi = Column(Integer)
     confidence = Column(Float)
     mask_path = Column(String)
+    offset_x = Column(Integer)
+    offset_y = Column(Integer)
+    mask_width = Column(Integer)
+    mask_height = Column(Integer)
 
 
 class ToothInstance(Versioned, Box, Base):
@@ -112,14 +124,23 @@ class ToothInstance(Versioned, Box, Base):
     image_id = ref("images")
     prediction_id = ref("tooth_predictions", True)
     source_type = required(String, "manual")
+    predicted_fdi = Column(Integer)
+    review_status = required(String, "confirmed")
+    is_from_mock = required(Boolean, False)
     confirmed_fdi = Column(Integer)
     mapping_status = required(String, "unknown")
     presence_status = required(String, "unknown")
     visibility_status = required(String, "unknown")
     geometry_type = required(String, "none")
     mask_path = Column(String)
+    offset_x = Column(Integer)
+    offset_y = Column(Integer)
+    mask_width = Column(Integer)
+    mask_height = Column(Integer)
     notes = Column(String)
     __table_args__ = (
+        CheckConstraint("source_type IN ('manual','ai')"),
+        CheckConstraint("review_status IN ('unreviewed','confirmed','corrected','rejected')"),
         CheckConstraint("(mapping_status='mapped' AND confirmed_fdi IS NOT NULL AND "
                         f"confirmed_fdi IN {tuple(FDI_CATALOG)}) OR "
                         "(mapping_status IN ('unknown','unmapped') AND confirmed_fdi IS NULL)"),
@@ -143,10 +164,10 @@ class Lesion(Versioned, Box, Base):
     notes = Column(String)
     reviewer_id = Column(String)
     __table_args__ = (
-        CheckConstraint("lesion_type IN ('caries','gingivitis','other_visible_finding')"),
+        CheckConstraint("lesion_type IN ('caries','gingivitis','periodontitis','retained_root','other_visible_finding')"),
         CheckConstraint("granularity IN ('lesion','whole_tooth','gingival_region','tooth_level_only')"),
         CheckConstraint("status IN ('positive','negative','uncertain','unobservable','unreviewed')"),
-        CheckConstraint("lesion_type!='gingivitis' OR granularity!='whole_tooth'"),
+        CheckConstraint("lesion_type NOT IN ('gingivitis','periodontitis') OR granularity!='whole_tooth'"),
     )
 
 

@@ -2,7 +2,7 @@ from collections import Counter
 from fastapi import HTTPException
 from sqlalchemy import select
 from ..models.entities import (Image, ToothInstance, Lesion, Subject,
-                               ImportedAnnotation, ImageClassReview)
+                               ImportedAnnotation, ImageClassReview, InferenceRun, ToothPrediction)
 from ..schemas.common import valid_box
 from ..core.fdi_catalog import FDI_CATALOG
 
@@ -75,8 +75,8 @@ def validate(db, image, obj):
     else:
         if not all((obj.lesion_type, obj.granularity, obj.status)):
             raise HTTPException(422, "Missing lesion fields")
-        if obj.lesion_type == "gingivitis" and obj.granularity == "whole_tooth":
-            raise HTTPException(422, "Gingivitis cannot use whole_tooth")
+        if obj.lesion_type in ("gingivitis", "periodontitis") and obj.granularity == "whole_tooth":
+            raise HTTPException(422, f"{obj.lesion_type} cannot use whole_tooth")
         if obj.tooth_instance_id is not None:
             tooth = get(db, ToothInstance, obj.tooth_instance_id)
             if tooth.image_id != image.id:
@@ -104,6 +104,18 @@ def save(db, image, obj, edit):
         obj.image_id = image.id
     if isinstance(obj, Lesion) and edit.reviewer_id is not None:
         obj.reviewer_id = edit.reviewer_id
+    if isinstance(obj, ToothInstance):
+        source = obj.source_type if obj.id else "manual"
+        if data.get("source_type", source) != source:
+            raise HTTPException(422, "Inference owns AI provenance")
+        if source == "manual" and data.get("geometry_type") == "mask":
+            raise HTTPException(422, "Manual masks unsupported")
+        if source == "ai":
+            if any(k in data and data[k] != getattr(obj, k) for k in (*COORDS, "geometry_type")):
+                raise HTTPException(422, "Prediction geometry is immutable")
+            if "confirmed_fdi" in data and data["confirmed_fdi"] is not None:
+                data.setdefault("review_status", "confirmed" if data["confirmed_fdi"] ==
+                                obj.predicted_fdi else "corrected")
     for name, value in data.items():
         setattr(obj, name, value)
     with db.no_autoflush:
@@ -146,12 +158,19 @@ def summary(db, image):
 def detail(db, image):
     teeth = children(db, ToothInstance, image, deleted=False)
     lesions = children(db, Lesion, image, deleted=False)
+    run = db.scalar(select(InferenceRun).filter_by(image_id=image.id)
+                    .order_by(InferenceRun.created_at.desc()).limit(1))
+    scores = dict(db.execute(select(ToothPrediction.id, ToothPrediction.confidence)
+                  .join(InferenceRun).filter(InferenceRun.image_id == image.id)).all())
     for tooth in teeth:
+        tooth.update(confidence=scores.get(tooth["prediction_id"]),
+                     has_mask=bool(tooth["mask_path"] and tooth["geometry_type"] == "mask"))
         entry = FDI_CATALOG.get(tooth["confirmed_fdi"], {})
         tooth.update(fdi_zh_tw=entry.get("zh_tw"), fdi_en=entry.get("en"),
                      findings={l["lesion_type"]: l for l in lesions
                                if l["tooth_instance_id"] == tooth["id"]
                                and l["granularity"] == "tooth_level_only"})
     return dict(summary(db, image), teeth=teeth, lesions=lesions,
+                inference_run=row(run) if run else None,
                 imported_annotations=children(db, ImportedAnnotation, image),
                 class_reviews=children(db, ImageClassReview, image))
