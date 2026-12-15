@@ -1,7 +1,7 @@
 import { Sheet } from './Sheet'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Layers, Maximize, Minimize, Scan, ZoomIn, ZoomOut } from 'lucide-react'
-import { useStudioStore as useStudio, resizeView, setStudio } from '../store/useStudioStore'
+import { useStudioStore as useStudio, mockActive, resizeView, setStudio } from '../store/useStudioStore'
 import { fit, zoom } from '../utils/coordinates'
 import { root } from '../api/client'
 import { KonvaImagePane } from './KonvaImagePane'
@@ -9,6 +9,7 @@ import { Options } from './ImageSidebar'
 import { kinds, Kind } from '../types/studio'
 
 const OVERLAY_TOGGLES = [
+  { key: 'masksVisible' as const, label: '牙齒遮罩' },
   { key: 'labels' as const, label: 'FDI' },
   { key: 'boxes' as const, label: '牙齒框' },
   { key: 'lesions' as const, label: '病灶框' },
@@ -154,6 +155,7 @@ export function DualCanvasWorkspace() {
         </div>
       </div>
 
+      {mockActive(s) && <div className="mock-note text-center">Mock Mode · 模擬資料，僅供測試</div>}
       {/* Synchronized Dual Panes */}
       <div ref={ref} className={'flex-1 min-h-0 grid ' + (s.canvasLayout === 'dual' ? 'grid-cols-2' : 'grid-cols-1')}>
         {s.canvasLayout === 'dual' && <KonvaImagePane left bitmap={bitmap} /> }

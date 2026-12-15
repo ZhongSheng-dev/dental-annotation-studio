@@ -1,4 +1,6 @@
-import { labelLayout, pill } from '../utils/labelLayout'
+import { hitTestMasks, renderMasks } from '../utils/maskOverlay'
+import { Sheet } from './Sheet'
+import { labelFdi, labelLayout, pill } from '../utils/labelLayout'
 import { useMemo, useLayoutEffect, useRef, useState } from 'react'
 import type Konva from 'konva'
 import { Stage, Layer, Group, Image, Rect, Transformer, Text } from 'react-konva'
@@ -14,6 +16,8 @@ import {
 import type { Box, Tooth, Lesion } from '../types/studio'
 
 const LESION_COLORS = {
+  periodontitis: '#E36EA9',
+  retained_root: '#56C6EC',
   caries: '#DC5353',
   gingivitis: '#D99335',
   other_visible_finding: '#8B74C9',
@@ -38,12 +42,13 @@ function Mark({ row, badge }: { row: (Tooth | Lesion) & Box; badge?: Point }) {
   const selected = s.selected === row.id
   const isTooth = 'confirmed_fdi' in row
   const show = (isTooth ? s.boxes : s.lesions)
-  const label = badge && isTooth && s.labels && row.confirmed_fdi
+  const label = badge && isTooth && s.labels && labelFdi(row)
+  const predicted = isTooth && !row.confirmed_fdi && !!row.predicted_fdi
   const ref = useRef<Konva.Rect>(null)
   const tr = useRef<Konva.Transformer>(null)
 
   const editable =
-    selected && show && !s.space && (isTooth ? s.mode !== 'lesion' : s.mode !== 'manual')
+    selected && show && !s.space && s.mode !== 'quick' && !(isTooth && row.source_type === 'ai') && (isTooth ? s.mode !== 'lesion' : s.mode !== 'manual')
 
   const baseColor = isTooth ? TOOTH_SKY : LESION_COLORS[row.lesion_type]
   const strokeColor = selected ? ACCENT_TEAL : baseColor
@@ -55,7 +60,7 @@ function Mark({ row, badge }: { row: (Tooth | Lesion) & Box; badge?: Point }) {
     }
   }, [editable, row])
 
-  const select = () => setStudio({ selected: row.id })
+  const select = () => setStudio({ selected: row.id, overlapCandidates: [] })
 
   function commitDrag() {
     const n = ref.current!
@@ -103,7 +108,7 @@ function Mark({ row, badge }: { row: (Tooth | Lesion) & Box; badge?: Point }) {
           opacity={selected ? 1 : hovered ? .88 : Math.min(s.opacity, .52)}
           {...hover}
           fill={selected ? 'rgba(43, 158, 155, 0.10)' : s.mode === 'quick' ? 'transparent' : undefined}
-          listening={!s.space && !(isTooth && s.mode === 'lesion')}
+          listening={!s.space && s.mode !== 'quick' && !(isTooth && s.mode === 'lesion')}
           draggable={editable}
           onClick={select}
           onDragEnd={commitDrag}
@@ -119,7 +124,10 @@ function Mark({ row, badge }: { row: (Tooth | Lesion) & Box; badge?: Point }) {
           scaleX={k}
           scaleY={k}
           opacity={1}
-          onClick={select}
+          onClick={e => {
+            e.cancelBubble = true
+            select()
+          }}
           listening={!s.space}
         >
           <Rect
@@ -127,7 +135,8 @@ function Mark({ row, badge }: { row: (Tooth | Lesion) & Box; badge?: Point }) {
             height={badgeHeightPx}
             cornerRadius={10}
             fill="rgba(11, 15, 23, 0.92)"
-            stroke={selected ? ACCENT_TEAL : TOOTH_SKY}
+            stroke={predicted && !selected ? '#D99335' : ACCENT_TEAL}
+            dash={predicted ? [4,3] : undefined}
             strokeWidth={1.5}
           />
           <Text
@@ -173,10 +182,18 @@ export function KonvaImagePane({
   const v = s.view
   const badges = useMemo(() => {
     if (!i || left || !s.labels || s.hideOverlay) return new Map<string, Point>()
-    const teeth = i.teeth.filter((t): t is Tooth & Box => t.bbox_x1 !== null && !!t.confirmed_fdi)
+    const teeth = i.teeth.filter((t): t is Tooth & Box => t.bbox_x1 !== null && !!labelFdi(t))
     const positions = labelLayout(teeth, i, v.scale)
     return new Map(teeth.map((t, index) => [t.id, positions[index]]))
   }, [i, left, s.labels, s.hideOverlay, v.scale])
+  const visible = !left && s.masksVisible && !s.hideOverlay
+  const overlay = useMemo(() => i && visible && s.masks.length
+    ? renderMasks(i,s.masks,i.teeth,s.selected,s.hoveredId) : undefined,
+    [i,visible,s.masks,s.selected,s.hoveredId])
+  function hits(e: Konva.KonvaEventObject<MouseEvent>) {
+    const {x,y} = stagePointerToImageCoords(pointer(e),v)
+    return hitTestMasks(x,y,s.masks,i!.teeth)
+  }
   const gesture = useRef<{ start: Point; pan: boolean; view: typeof v } | null>(null)
   const [draft, setDraft] = useState<Box | null>(null)
 
@@ -190,6 +207,10 @@ export function KonvaImagePane({
 
   function move(e: Konva.KonvaEventObject<MouseEvent>) {
     const g = gesture.current
+    if (!g && i && s.mode==='quick' && !s.space && e.target===e.target.getStage()) {
+      const hoveredId = hits(e)[0]?.id
+      if (hoveredId!==s.hoveredId) setStudio({hoveredId})
+    }
     if (!g || !i) return null
     const p = pointer(e)
     if (g.pan) {
@@ -242,6 +263,7 @@ export function KonvaImagePane({
     <section
       className="flex flex-col bg-surface-well min-h-0 min-w-0"
       data-testid={left ? 'canvas-original' : 'canvas-overlay'}
+      data-mask-count={overlay?s.masks.length:0} data-fdi-count={badges.size}
       data-scale={v.scale} data-x={v.x} data-y={v.y}
       data-hidden={s.hideOverlay} data-ready={!!bitmap}
     >
@@ -275,16 +297,19 @@ export function KonvaImagePane({
             onMouseDown={(e) => {
               if (e.evt.button === 2 || e.target !== e.target.getStage()) return
               const drag = s.space || e.evt.button === 1
-              if (!drag && s.hideOverlay) return
               if (!drag && s.mode === 'quick') {
-                setStudio({ selected: undefined })
+                const candidates = hits(e)
+                setStudio({ selected: candidates.length===1 ? candidates[0].id : undefined,
+                  overlapCandidates: candidates.length>1 ? candidates : [] })
                 return
               }
+              if (!drag && s.hideOverlay) return
               gesture.current = { start: pointer(e), pan: drag, view: v }
             }}
             onMouseMove={move}
             onMouseUp={finish}
             onMouseLeave={() => {
+              setStudio({hoveredId:undefined})
               gesture.current = null
               setDraft(null)
             }}
@@ -292,6 +317,7 @@ export function KonvaImagePane({
             <Layer>
               <Group x={v.x} y={v.y} scaleX={v.scale} scaleY={v.scale}>
                 <Image image={bitmap} width={i.width} height={i.height} listening={false} />
+                {overlay && <Image image={overlay} opacity={s.opacity} listening={false} />}
                 {!left && !s.hideOverlay && [...i.teeth, ...i.lesions]
                   .filter((r): r is (Tooth | Lesion) & Box => r.bbox_x1 !== null)
                   .map((r) => (
@@ -312,6 +338,14 @@ export function KonvaImagePane({
           </Stage>
         )}
       </div>
+      {!left && s.overlapCandidates.length>1 && <Sheet width={310} title="選擇重疊牙齒"
+        close={()=>setStudio({overlapCandidates:[]})}>
+        <div className="grid gap-2">{s.overlapCandidates.map((t,n)=>
+          <button key={t.id} className="btn-secondary" data-testid={'overlap-'+t.id}
+            onClick={()=>setStudio({selected:t.id,overlapCandidates:[]})}>
+            {n+1} · FDI {labelFdi(t)??'—'} {t.confirmed_fdi?'已確認':t.predicted_fdi?'AI 待審':'未指定'}
+          </button>)}</div>
+      </Sheet>}
     </section>
   )
 }

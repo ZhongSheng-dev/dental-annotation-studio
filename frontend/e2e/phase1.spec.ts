@@ -137,6 +137,8 @@ test('live dental annotations, responsive viewports, and reload persistence', as
   await save(() => page.keyboard.press('Control+y'))
   await expect(by('quick-gingivitis-negative')).toHaveAttribute('aria-pressed','true')
 
+  await save(() => by('quick-periodontitis-negative').click())
+  await save(() => by('quick-retained_root-negative').click())
   const record = page.getByLabel('選取標註')
   const current = (n:number) => expect(record.locator('option:checked')).toContainText('FDI ' + n)
   await by('prev-tooth').click()

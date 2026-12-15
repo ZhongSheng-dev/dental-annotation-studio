@@ -3,4 +3,4 @@ function arch(right:number,left:number,n:number){
 }
 export const rows=[arch(1,2,8),arch(4,3,8),arch(5,6,5),arch(8,7,5)]
 export const validFdi=(n:number)=>rows.some(row=>row.includes(n))
-export const allowed=(kind:string,granularity:string)=>kind!=='gingivitis'||granularity!=='whole_tooth'
+export const allowed=(kind:string,granularity:string)=>!['gingivitis','periodontitis'].includes(kind)||granularity!=='whole_tooth'

@@ -1,6 +1,6 @@
 # AI-Assisted Dental Annotation Studio
 
-A local-first Windows 11 desktop web workstation for annotating intraoral dental photographs, confirming FDI tooth numbering, and recording visible caries and gingivitis findings for preoperative oral risk screening research.
+A local-first Windows 11 desktop web workstation for annotating intraoral dental photographs, confirming FDI tooth numbering, and recording caries, gingivitis, periodontitis, retained roots and missing teeth for preoperative oral risk screening research.
 
 > **Research Tool Disclaimer:** This software is a research dataset curation and annotation tool. It is **not** a clinical diagnostic system.
 
@@ -15,6 +15,12 @@ Sample intraoral photographs shown below are de-identified images from public re
 ### Compact Laptop View (1366×768)
 
 ![AI-Assisted Dental Annotation Studio 1366x768](docs/images/studio-preview-1366x768.png)
+
+## Phase 2 workstation
+
+Use **AI 預標註** to select Real Mode and set the image view before running SegmentAnyTooth. Batch jobs show progress and support cancellation. Mock Mode produces simulated data. Click a colored mask to confirm or correct its amber FDI prediction. Record 齲齒, 牙齦炎, 牙周病 and 殘根 independently, or mark 缺牙 while retaining the confirmed FDI.
+
+**匯出** previews the current image and downloads a dataset ZIP with per-image JSON, eligible YOLO TXT files and optional confirmed FDI PNG masks. Tooth-level findings alone do not produce YOLO boxes. Mock data is excluded by default.
 
 ## Implemented in Phase 1
 
@@ -93,4 +99,4 @@ Runtime databases (`data/`, `*.db`), imported media, mask caches, exported datas
 
 ## Third-Party Model Notice
 
-Planned Phase 2 integration references [SegmentAnyTooth](https://github.com/thangngoc89/SegmentAnyTooth) as an external read-only dependency. SegmentAnyTooth code is licensed under MIT; its pretrained weights are distributed separately under a Non-Commercial Use License and are not included in this repository.
+Phase 2 uses [SegmentAnyTooth](https://github.com/thangngoc89/SegmentAnyTooth) as an external read-only dependency. SegmentAnyTooth code is licensed under MIT; its pretrained weights are distributed separately under a Non-Commercial Use License and are not included in this repository.

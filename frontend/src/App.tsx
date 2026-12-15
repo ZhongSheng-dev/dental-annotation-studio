@@ -1,15 +1,40 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { AlertCircle, X } from 'lucide-react'
+import { api } from './api/client'
+import { running } from './store/useStudioStore'
 import { TopToolbar } from './components/TopToolbar'
 
 import { DualCanvasWorkspace } from './components/DualCanvasWorkspace'
-import { RightInspector } from './components/RightInspector'
 import { BottomInspector } from './components/BottomInspector'
-import { ImportModal } from './components/ImportModal'
 import { useStudioStore as useStudio, setStudio } from './store/useStudioStore'
 
+const RightInspector = lazy(() => import('./components/RightInspector').then(m=>({default:m.RightInspector})))
+const ImportModal = lazy(() => import('./components/ImportModal').then(m=>({default:m.ImportModal})))
+const InferenceModal = lazy(() => import('./components/InferenceModal').then(m=>({default:m.InferenceModal})))
+const ExportModal = lazy(() => import('./components/ExportModal').then(m=>({default:m.ExportModal})))
+
 export default function App() {
-  const { modal, error, inspectorOpen } = useStudio()
+  const { modal, error, inspectorOpen, activeJob } = useStudio()
+
+  useEffect(() => {
+    if (!activeJob || !running(activeJob)) return
+    let live = true
+    let timer = setTimeout(poll, 900)
+    async function poll() {
+      try {
+        const job = await api.job(activeJob!.job_id)
+        if (!live) return
+        setStudio({activeJob:job})
+        const s = useStudio.getState()
+        if (!running(job) && s.image) await s.open(s.image.id)
+      } catch(e) {
+        if (!live) return
+        setStudio({error:String(e)})
+        timer = setTimeout(poll, 3000)
+      }
+    }
+    return () => { live=false; clearTimeout(timer) }
+  }, [activeJob])
 
   useEffect(() => {
     void useStudio.getState().init()
@@ -76,10 +101,14 @@ export default function App() {
       <main className="flex flex-1 min-h-0 overflow-hidden">
 
         <DualCanvasWorkspace />
-        {inspectorOpen && <RightInspector />}
+        {inspectorOpen && <Suspense fallback={<aside className="review w-[310px] shrink-0"/>}><RightInspector /></Suspense>}
       </main>
       <BottomInspector />
-      {modal && <ImportModal />}
+      <Suspense fallback={<span role="status" className="fixed top-14 right-4">載入中…</span>}>
+        {(modal==='import'||modal==='report') && <ImportModal />}
+        {modal==='inference' && <InferenceModal />}
+        {modal==='export' && <ExportModal />}
+      </Suspense>
       {error && (
         <div
           role="alert"

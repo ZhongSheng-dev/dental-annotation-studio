@@ -1,6 +1,7 @@
-import type { Box } from '../types/studio'
+import type { Box, Tooth } from '../types/studio'
 import type { Size, Point } from './coordinates'
 
+export const labelFdi = (t: Tooth) => t.confirmed_fdi ?? t.predicted_fdi
 export const pill = { width: 36, height: 24 }
 
 // Work in screen pixels so zoom never changes the pill size or clearance.
@@ -18,9 +19,10 @@ export function labelLayout(boxes: Box[], image: Size, scale: number): Point[] {
       for (const [a, z] of [[cx+dx,t-h-6],[cx+dx,b+6],[l-w-6,cy+dy],[r+6,cy+dy]]) {
         const x = Math.max(0, Math.min(width-w, a))
         const y = Math.max(0, Math.min(height-h, z))
-        const inside = x < r && x+w > l && y < b && y+h > t
+        const inside = boxes.some(q => x < q.bbox_x2*scale && x+w > q.bbox_x1*scale &&
+          y < q.bbox_y2*scale && y+h > q.bbox_y1*scale)
         const collisions = placed.filter(p => Math.abs(x-p.x) < w+2 && Math.abs(y-p.y) < h+2).length
-        const score = collisions * 2 + Number(inside)
+        const score = collisions * 4 + Number(inside) + Number(x < r && x+w > l && y < b && y+h > t)
         if (score < cost) { best = {x,y}; cost = score }
         if (!cost) break search
       }

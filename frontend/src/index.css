@@ -192,3 +192,26 @@ dialog::backdrop { background: rgba(9,14,16,.65); }
   .mast h1, .hud .text-ink-muted { display: none; }
 
 }
+
+.mast { grid-template-columns: auto auto auto; justify-content: space-between; }
+.mast > div:first-child { gap: 7px; }
+.mock-note { background: #372b1c; color: #ffcb81; padding: 4px 8px; font-size: 13px; border-radius: 5px; }
+.identity .missing { padding-inline: 10px; border: 1px solid #526066; border-radius: 5px; }
+.missing[aria-pressed=true] { color: #ffcb81; border-color: #d99335; background: #372b1c; }
+.review .field-select { min-width: 0; }
+.sheet details { min-width: 0; overflow-wrap: anywhere; }
+.sheet summary { cursor: pointer; color: #76d6c2; }
+.sheet pre { max-height: 24vh; overflow: auto; font-size: 12px; padding: 10px; background: #101416; }
+@media (max-height: 870px) {
+  .review { padding: 10px 14px; }
+  .review > * + * { margin-top: 7px; }
+  .review .identity { padding-block: 6px; gap: 1px; }
+  .review legend { margin-bottom: 3px; }
+  .review > fieldset { gap: 3px; }
+  .review > fieldset button, .review > div > button, .review .field-select { height: 31px; }
+}
+@media (max-width: 1440px) {
+  .mast h1 { display: none; }
+  .mast .tools button { padding-inline: 10px; }
+  .mast .dataset { width: 140px; }
+}

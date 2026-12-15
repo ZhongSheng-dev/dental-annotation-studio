@@ -29,6 +29,8 @@ export const names: Record<string, string> = {
   verified: '已確認',
   needs_review: '待複核',
   caries: '齲齒',
+  periodontitis: '牙周病',
+  retained_root: '殘根',
   gingivitis: '牙齦炎',
   other_visible_finding: '其他可見病灶',
   positive: '陽性',

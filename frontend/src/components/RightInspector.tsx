@@ -2,12 +2,16 @@ import { useState } from 'react'
 import { Plus, Trash2, SlidersHorizontal } from 'lucide-react'
 import { Sheet } from './Sheet'
 import { tooth, lesion, setStudio, useStudioStore as useStudio } from '../store/useStudioStore'
-import { Changes, Kind, kinds, statuses, Status } from '../types/studio'
+import { Changes, Kind, kinds, statuses, Status, type Tooth } from '../types/studio'
 import { coords } from '../utils/coordinates'
 import { allowed } from '../utils/fdi'
 import { Options, names } from './ImageSidebar'
 import { FdiOdontogram } from './FdiOdontogram'
 import { TextEdit } from './BottomInspector'
+
+function displayFdi(t: Tooth) {
+  return t.confirmed_fdi ?? (t.predicted_fdi != null ? `${t.predicted_fdi} · AI` : '—')
+}
 
 export function RightInspector() {
   const s = useStudio()
@@ -48,7 +52,7 @@ export function RightInspector() {
           {records.map((x, n) => (
             <option key={x.id} value={x.id}>
               {n + 1} ·{' '}
-              {'confirmed_fdi' in x ? `FDI ${x.confirmed_fdi ?? '—'}` : names[x.lesion_type]}
+              {'confirmed_fdi' in x ? `FDI ${displayFdi(x)}` : names[x.lesion_type]}
             </option>
           ))}
         </select>
@@ -61,11 +65,20 @@ export function RightInspector() {
         <div data-testid="inspector-fdi-name" className="identity">
           <h2>FDI {t.confirmed_fdi ?? "—"} · {t.fdi_zh_tw ?? '尚未指定牙位'}</h2>
           <span>{t.fdi_en}</span>
-          <button data-testid="change-fdi" className="text-accent" onClick={() => open('change')}>{t.confirmed_fdi ? '更改牙位' : '指定 FDI 牙位'}</button>
+          {t.predicted_fdi != null && <span>AI 預測 FDI {t.predicted_fdi}{t.confidence!=null && ' · '+Math.round(t.confidence*100)+'%'}</span>}
+          <div className="flex gap-3 items-center">
+          {t.predicted_fdi != null && !t.confirmed_fdi &&
+            <button className="text-accent font-semibold" data-testid="confirm-ai-fdi"
+              onClick={()=>patch({confirmed_fdi:t.predicted_fdi,mapping_status:'mapped'})}>確認 AI 牙位</button>}
+          <button data-testid="change-fdi" className="text-accent" onClick={() => open('change')}>{t.confirmed_fdi || t.predicted_fdi ? '更改牙位' : '指定 FDI 牙位'}</button>
+          <button data-testid="toggle-missing-tooth" className="missing" disabled={!t.confirmed_fdi}
+            title={t.confirmed_fdi?'切換缺牙狀態':'請先指定牙位'} aria-pressed={t.presence_status==='missing'}
+            onClick={()=>patch({presence_status:t.presence_status==='missing'?'present':'missing'})}>缺牙</button>
+          </div>
         </div>
-        {(['caries', 'gingivitis'] as const).map(k =>
+        {(['caries', 'gingivitis', 'periodontitis', 'retained_root'] as const).map(k =>
           <fieldset key={k}>
-            <legend className="mb-2 font-semibold">{names[k]} <kbd>{k === 'caries' ? 'C' : 'G'}</kbd></legend>
+            <legend className="mb-2 font-semibold">{names[k]} {(k==='caries'||k==='gingivitis') && <kbd>{k === 'caries' ? 'C' : 'G'}</kbd>}</legend>
             <div className="findings">
               {statuses.map(status =>
                 <button key={status} data-testid={'quick-' + k + '-' + status}
@@ -75,10 +88,10 @@ export function RightInspector() {
           </fieldset>)}
         <button className="btn-primary w-full" data-testid="confirm-next-tooth" onClick={s.confirmNext}>確認並下一顆 <kbd>Enter</kbd></button>
         {s.mode !== 'quick' && <p>{s.mode === 'lesion' ? '新病灶會連結至目前牙位' :
-          t.geometry_type === 'none' ? '下一個牙齒框會套用至目前牙位' : '拖曳控制點調整牙齒框'}</p>}
+          t.source_type==='ai' ? 'AI 遮罩位置固定' : t.geometry_type === 'none' ? '下一個牙齒框會套用至目前牙位' : '拖曳控制點調整牙齒框'}</p>}
       </> : l ? <>
         <div className="identity"><h2>{names[l.lesion_type]} · {names[l.status]}</h2>
-          {linked && <button className="text-accent" onClick={() => setStudio({selected: linked.id})}>返回 FDI {linked.confirmed_fdi ?? '—'} {linked.fdi_zh_tw}</button>}
+          {linked && <button className="text-accent" onClick={() => setStudio({selected: linked.id})}>返回 FDI {displayFdi(linked)} {linked.fdi_zh_tw}</button>}
         </div>
         <p>{names[l.granularity]}　{Object.values(coords(l)).map(v => v?.toFixed(1)).join(', ')} px</p>
       </> : <p>{!i ? '匯入資料集後即可開始標註' : s.mode === 'quick' ? '新增牙位可直接記錄缺牙或不可見，無需畫框。' : '畫框後可在這裡編輯標註。'}</p>}
@@ -100,6 +113,7 @@ export function RightInspector() {
                 patch({
                   mapping_status: e.target.value as typeof t.mapping_status,
                   confirmed_fdi: null,
+                  ...(t.source_type==='ai' && {review_status:'unreviewed'}),
                 })
               }
               className="field-select"
@@ -141,7 +155,7 @@ export function RightInspector() {
           <label className="flex flex-col gap-1.5 text-[13px] text-ink-secondary">
             <span>幾何</span>
             <select
-              value={t.geometry_type}
+              disabled={t.source_type==='ai'} value={t.geometry_type}
               onChange={(e) =>
                 e.target.value === 'none'
                   ? patch({ geometry_type: 'none' })
@@ -159,7 +173,7 @@ export function RightInspector() {
         </div>
         <button
           type="button"
-          disabled={t.geometry_type !== 'bbox'}
+          disabled={t.bbox_x1 == null}
           onClick={() => {
             close()
             s.edit({
@@ -231,7 +245,7 @@ export function RightInspector() {
               <option value="">未連結牙齒</option>
               {i?.teeth.map((x, n) => (
                 <option key={x.id} value={x.id}>
-                  #{n + 1} FDI {x.confirmed_fdi ?? '—'}
+                  #{n + 1} FDI {displayFdi(x)}
                 </option>
               ))}
             </select>

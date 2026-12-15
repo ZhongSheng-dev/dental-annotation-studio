@@ -81,7 +81,7 @@ test('undoing deletion reconnects detailed lesions and recreates findings with t
 
 test('review wraps, skips reviewed teeth, and never writes findings',()=>{
  const t=image.teeth[0]
- const reviewed={...t,findings:{caries:{status:'uncertain'} as Lesion,gingivitis:{status:'unobservable'} as Lesion}}
+ const reviewed={...t,findings:{caries:{status:'uncertain'} as Lesion,gingivitis:{status:'unobservable'} as Lesion,periodontitis:{status:'negative'} as Lesion,retained_root:{status:'negative'} as Lesion}}
  const teeth=[{...reviewed,id:'b',confirmed_fdi:null,bbox_x1:80},reviewed,
    {...t,id:'first',confirmed_fdi:11},{...t,id:'a',confirmed_fdi:null}]
  expect(orderedTeeth(teeth).map(t=>t.id)).toEqual(['first','t','a','b'])
@@ -100,4 +100,27 @@ test('review wraps, skips reviewed teeth, and never writes findings',()=>{
  state().confirmNext()
  expect(state().selected).toBe('last')
  expect(state().pending).toBe(0)
+})
+
+test('four independent finding groups and missing toggle preserve FDI',()=>{
+ const edit=vi.fn(),quick=vi.fn()
+ setStudio({image,edit,quick,selected:'t'})
+ render(<RightInspector/>)
+ for(const k of ['caries','gingivitis','periodontitis','retained_root']){
+  expect(screen.getAllByTestId(new RegExp('^quick-'+k+'-'))).toHaveLength(5)
+  fireEvent.click(screen.getByTestId('quick-'+k+'-positive'))
+  expect(quick).toHaveBeenCalledWith(k,'positive')
+ }
+ fireEvent.click(screen.getByTestId('toggle-missing-tooth'))
+ expect(edit).toHaveBeenCalledWith({entity:'teeth',id:'t',data:{presence_status:'missing'}})
+})
+test('AI FDI requires explicit confirmation',()=>{
+ const edit=vi.fn()
+ const ai={...image.teeth[0],confirmed_fdi:null,predicted_fdi:12,confidence:.93,source_type:'ai' as const}
+ setStudio({image:{...image,teeth:[ai]},edit,selected:'t'})
+ render(<RightInspector/>)
+ expect(screen.getByText('AI 預測 FDI 12 · 93%')).toBeTruthy()
+ expect(edit).not.toHaveBeenCalled()
+ fireEvent.click(screen.getByTestId('confirm-ai-fdi'))
+ expect(edit).toHaveBeenCalledWith({entity:'teeth',id:'t',data:{confirmed_fdi:12,mapping_status:'mapped'}})
 })

@@ -9,5 +9,7 @@ test('validation excludes invalid positions and whole-tooth gingivitis',()=>{
  expect([16,48,85].every(validFdi)).toBe(true)
  expect([10,19,56,86,99].some(validFdi)).toBe(false)
  expect(allowed('gingivitis','whole_tooth')).toBe(false)
+ expect(allowed('periodontitis','whole_tooth')).toBe(false)
+ expect(allowed('retained_root','whole_tooth')).toBe(true)
  expect(allowed('caries','whole_tooth')).toBe(true)
 })

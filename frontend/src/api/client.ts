@@ -1,4 +1,4 @@
-import type {Health,Entry,Dataset,ImageDetail,ImageSummary,Metadata,Imported,Audit,Changes,ToothRow,Lesion} from '../types/studio'
+import type {InferenceStatus,InferenceOptions,BatchOptions,RunResponse,InferenceJob,MaskEntry,Identity,ExportPreview,ExportOptions,ExportResponse,Health,Entry,Dataset,ImageDetail,ImageSummary,Metadata,Imported,Audit,Changes,ToothRow,Lesion} from '../types/studio'
 export const root='/api/v1'
 async function request<T>(path:string,method='GET',data?:object):Promise<T>{
  const form=data instanceof FormData
@@ -11,6 +11,20 @@ async function request<T>(path:string,method='GET',data?:object):Promise<T>{
  return result
 }
 export const api={
+ inferenceStatus:()=>request<InferenceStatus>('/system/inference-status'),
+ runInference:(id:string,opts:InferenceOptions)=>request<RunResponse>('/inference/images/'+id,'POST',opts),
+ startBatchInference:(id:string,opts:BatchOptions)=>request<InferenceJob>('/inference/datasets/'+id+'/batch','POST',opts),
+ job:(id:string)=>request<InferenceJob>('/inference/jobs/'+id),
+ cancelJob:(id:string)=>request<InferenceJob>('/inference/jobs/'+id+'/cancel','POST'),
+ masks:(id:string)=>request<{image_id:string;width:number;height:number;masks:MaskEntry[]}>('/images/'+id+'/masks'),
+ hitTest:(id:string,x:number,y:number)=>request<{image_id:string;hits:(Identity & {hit_source:'mask'|'bbox';area:number})[]}>('/images/'+id+'/hit-test','POST',{x,y}),
+ exportLabel:(id:string,whole=false)=>request<ExportPreview>('/images/'+id+'/export-label?include_whole_tooth='+whole),
+ exportPerImage:(id:string,opts:ExportOptions)=>request<ExportResponse>('/datasets/'+id+'/export/per-image','POST',opts),
+ async download(id:string){
+  const response=await fetch(root+'/exports/'+id+'/download')
+  if(!response.ok)throw Error('ZIP 下載失敗 '+response.status)
+  return response.blob()
+ },
  health:()=>request<Health>('/health'),
  catalog:()=>request<Entry[]>('/fdi/catalog'),
  datasets:()=>request<Dataset[]>('/datasets'),

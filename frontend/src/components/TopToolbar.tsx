@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { MousePointer2, ScanLine, SquareDashed, Check, Undo2, Redo2, Menu, PanelRight, FolderInput } from 'lucide-react'
-import { useStudioStore as useStudio, setStudio } from '../store/useStudioStore'
+import { useStudioStore as useStudio, setStudio, mockActive, running } from '../store/useStudioStore'
 import { Sheet } from './Sheet'
 
 const modes = [
@@ -64,6 +64,10 @@ export function TopToolbar() {
           <span>匯入</span>
         </button>
 
+        <button className="btn-secondary" disabled={!s.inferenceStatus||!s.image||s.loading||!!s.pending}
+          data-testid="open-inference-modal" onClick={()=>setStudio({modal:'inference'})}>AI 預標註{running(s.activeJob)?' · 執行中':''}</button>
+        <button className="btn-ghost" disabled={!s.image||s.loading||!!s.pending||running(s.activeJob)}
+          data-testid="open-export-modal" onClick={()=>setStudio({modal:'export'})}>匯出</button>
       </div>
       <div className="tools" role="group" aria-label="標註模式">
         {modes.map(([mode, label, Icon], index) =>
@@ -71,6 +75,7 @@ export function TopToolbar() {
             aria-pressed={s.mode === mode} onClick={() => setStudio({ mode })}><Icon/>{label}</button>)}
       </div>
       <div className="flex items-center justify-end gap-2">
+        {mockActive(s) && <span className="mock-note">Mock Mode</span>}
         <span className={'save ' + (s.failed ? 'text-clinical-caries' : '')} data-testid="save-status" aria-live="polite">
           {!s.failed && !s.pending && <Check className="text-accent"/>}
           {s.pending ? '儲存中...' : s.failed ? '儲存失敗' : '已自動儲存'}
@@ -86,7 +91,7 @@ export function TopToolbar() {
         <button className="btn-secondary" disabled={!s.dataset} onClick={() => { show(false); setStudio({ modal: 'report' }) }}>匯入報告</button>
         <h2 className="my-4">鍵盤快捷鍵</h2>
         <dl>{SHORTCUTS.map(([key, action]) => <div className="flex justify-between py-1" key={key}><dt>{key}</dt><dd>{action}</dd></div>)}</dl>
-        <p className="mt-5 text-ink-secondary">Phase 1 僅支援手動標註。AI 預標註規劃於 Phase 2。</p>
+        <p className="mt-5 text-ink-secondary">Phase 2 · SegmentAnyTooth 支援單張與批次預標註。橙色虛線牙位須由醫師確認。</p>
       </Sheet>}
     </header>
   )
