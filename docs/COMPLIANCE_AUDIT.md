@@ -21,7 +21,31 @@ The real adapter imports YOLO in-process. MIT code can enter an AGPL-covered com
 
 ## Preview rights / 預覽照片
 
-We replaced `docs/images/studio-preview-1920x1080.png` and `docs/images/studio-preview-1366x768.png` with screenshots of an AI-generated synthetic intraoral photograph created with Nano Banana 3 and manually annotated for demonstration. Neither screenshot contains real patient data, third-party dataset imagery, or SegmentAnyTooth model outputs. This resolves the previous photograph’s redistribution risk in the working tree. Earlier Git commits remain unchanged and still contain the previous previews.
+Syed Muhammad Faizan Ahmed, Huzaifa Ghori, Aamna Khalid, Ayesha Nooruddin, Niha Adnan, Abhishek Lal, Fahad Umer (2025). *Annotated intraoral image dataset for dental caries detection*. [Zenodo 14827784](https://zenodo.org/records/14827784) · [DOI 10.5281/zenodo.14827784](https://doi.org/10.5281/zenodo.14827784) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Dental Annotation Studio renders the same de-identified frontal photograph at two scales. Real SegmentAnyTooth CUDA inference produced 27 tooth masks and 27 distinct FDI numbers. All were accepted for display without correction, with tooth 11 selected. The caries box was adopted unchanged from Zenodo. The lower gingival margin box (`gingivitis`, `gingival_region`) was added manually for the UI demonstration and is absent from the original caries labels. These annotations illustrate visible signs only and do not establish a clinical diagnosis.
+
+For each occlusal photograph, SegmentAnyTooth ran on CUDA and produced 14 tooth masks with 14 distinct FDI numbers. All predictions were accepted without manual correction.
+
+**Upper occlusal view** — 6 original Zenodo caries boxes adopted unchanged, 96.29% mean tooth confidence, tooth 26 selected.
+
+**Lower occlusal view** — 5 original Zenodo caries boxes adopted unchanged, 96.17% mean tooth confidence, tooth 36 selected.
+
+> **These screenshots are for system feature demonstration and reference only. The demonstration annotations were not performed by a licensed dentist and do not represent a formal clinical diagnosis or medical advice.**
+
+> **以上截圖僅為系統功能示範與參考，所有示範標註皆非專業牙醫師標註，不代表正式臨床診斷或醫療建議。**
+
+CC BY 4.0 covers the preview photographs and source caries annotations credited above. Treat the pretrained weights and derived mask overlays under the SegmentAnyTooth Non-Commercial Use License. Confirm public reuse of overlays with the licensor before distribution. See [Nguyen et al. (2025)](https://doi.org/10.1016/j.jds.2025.01.003).
+
+### Historical screenshots / 歷史截圖
+
+Earlier screenshots incorporated the SegmentAnyTooth example photograph. Redistribution rights for that image remain unverified. Clones and archives can still expose it. The Zenodo grant applies only to the replacement material. No history was rewritten.
+
+Both older PNGs remain in these commits, grouped by the commit that introduced each pair or revision (first on each line, including parallel histories).
+
+- `c8ae14b68baff43fa5781f35a222299e2ae41c98`, `84608981405381993a2f04dd3959838d0a27cb08`
+- `a4d0fd9f582db78be09d4efaf5d5a1c83fa44ceb`, `6d28ab4b582e4c4f5958081c24ad626c126c6ba8`
+- `c23936017c831023da1e1c05bfe0e1d2e0a16336`, `13b40b5ad17808b18cfea909e6b8419c6679b45e`, `8540d5e215ad1d9e8007db8d7dd7de5411243f53`, `346884ed878b91f74da0fab0a5c94b6c7465df7d`, `304ce5e0f72f78085d2a6ffb78b03590139527b5`, `3792f9bbadd64920e09612d596bd12e70714fb41`, `072b47a164e69563684b05ddcdf5bbedb580a26b`, `b9244b43baa097239a400d912d32fa0e5e437b03`, `b69124ad1af27c23a383e71af5eaf445d8a66ea2`
 
 ## Packaging / 封裝
 

@@ -121,11 +121,25 @@ Import reads sibling `yolo/` labels. Assign `valid` to `val` manually. Missing a
 
 ## Interface previews
 
-Both screenshots use an AI-generated synthetic intraoral photograph created with Nano Banana 3 and manual demo annotations. They contain no real patient data, third-party dataset imagery, or SegmentAnyTooth model outputs.
+Syed Muhammad Faizan Ahmed, Huzaifa Ghori, Aamna Khalid, Ayesha Nooruddin, Niha Adnan, Abhishek Lal, Fahad Umer (2025). *Annotated intraoral image dataset for dental caries detection*. [Zenodo 14827784](https://zenodo.org/records/14827784) · [DOI 10.5281/zenodo.14827784](https://doi.org/10.5281/zenodo.14827784) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Dental Annotation Studio renders the same de-identified frontal photograph at two scales. Real SegmentAnyTooth CUDA inference produced 27 tooth masks and 27 distinct FDI numbers. All were accepted for display without correction, with tooth 11 selected. The caries box was adopted unchanged from Zenodo. The lower gingival margin box (`gingivitis`, `gingival_region`) was added manually for the UI demonstration and is absent from the original caries labels. These annotations illustrate visible signs only and do not establish a clinical diagnosis.
 
 ![Single-canvas workstation 1920×1080](docs/images/studio-preview-1920x1080.png)
 
 ![Dual-canvas laptop layout 1366×768](docs/images/studio-preview-1366x768.png)
+
+For each occlusal photograph, SegmentAnyTooth ran on CUDA and produced 14 tooth masks with 14 distinct FDI numbers. All predictions were accepted without manual correction.
+
+**Upper occlusal view** — 6 original Zenodo caries boxes adopted unchanged, 96.29% mean tooth confidence, tooth 26 selected.
+
+![Upper occlusal view 1920×1080](docs/images/studio-preview-upper-1920x1080.png)
+
+**Lower occlusal view** — 5 original Zenodo caries boxes adopted unchanged, 96.17% mean tooth confidence, tooth 36 selected.
+
+![Lower occlusal view 1920×1080](docs/images/studio-preview-lower-1920x1080.png)
+
+> **These screenshots are for system feature demonstration and reference only. The demonstration annotations were not performed by a licensed dentist and do not represent a formal clinical diagnosis or medical advice.**
 
 ## Three-Tier Licensing & Generated Annotation Files Notice
 
@@ -135,11 +149,13 @@ The studio’s source code is released under the [MIT License](LICENSE). Third-p
 
 Ultralytics YOLO uses AGPL-3.0 or a separate Enterprise license. Review source obligations before distributing a combined work or hosting a service. HQ-SAM uses Apache-2.0. See the [compliance record](docs/COMPLIANCE_AUDIT.md).
 
-### 2. External pretrained models
+### 2. SegmentAnyTooth pretrained weights and derived mask overlays
 
 [SegmentAnyTooth code](https://github.com/thangngoc89/SegmentAnyTooth/blob/main/LICENSE) is MIT-licensed. Its pretrained weights (`segmentanytooth_*.pt`) are **not included**. The [SegmentAnyTooth Non-Commercial Use License](https://github.com/thangngoc89/SegmentAnyTooth/blob/main/SegmentAnyTooth_license_agreement.pdf) allows only internal research, testing and evaluation. Commercial use requires a separate written agreement. Under §3.6, cite [Nguyen et al. (2025)](https://doi.org/10.1016/j.jds.2025.01.003) and acknowledge the creators in academic publications. Immediately forward public papers and reports to the PI upon release.
 
-### 3. Generated annotation files and source datasets
+### 3. Showcase imagery (CC BY 4.0) and annotation files
+
+CC BY 4.0 covers the preview photographs and source caries annotations credited above. Treat the pretrained weights and derived mask overlays under the SegmentAnyTooth Non-Commercial Use License. Confirm public reuse of overlays with the licensor before distribution.
 
 - **Images.** Follow source dataset and institutional terms.
 - **Human annotations.** Human-created annotations in `labels/<stem>.txt` and `annotations/<stem>.json` belong to the annotating user or institution. JSON records each tooth’s provenance and review state (`source_type`, `is_from_mock`, `review_status`) and the file’s `annotation_schema_version`.

@@ -123,11 +123,25 @@ segmentanytooth_yolo11_upper.pt
 
 ## 介面預覽
 
-兩張截圖均使用 Nano Banana 3 以 AI 生成的合成口內照，搭配手動示範標註。截圖不含真實病患資料、第三方資料集影像或 SegmentAnyTooth 模型輸出。
+Syed Muhammad Faizan Ahmed, Huzaifa Ghori, Aamna Khalid, Ayesha Nooruddin, Niha Adnan, Abhishek Lal, Fahad Umer (2025). *Annotated intraoral image dataset for dental caries detection*. [Zenodo 14827784](https://zenodo.org/records/14827784) · [DOI 10.5281/zenodo.14827784](https://doi.org/10.5281/zenodo.14827784) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Dental Annotation Studio 以兩種比例呈現同一張去識別化正面口內照。SegmentAnyTooth 實際透過 CUDA 推論產生 27 個牙齒遮罩與 27 個相異的 FDI 牙位編號。示範時全數確認，未更改編號，並選取 11 號牙。齲齒框直接採用 Zenodo 原始標註。下前牙牙齦邊緣的牙齦炎區域框（`gingivitis`、`gingival_region`）為手動新增的介面示範，原始資料集僅標註齲齒。標註僅呈現可見徵象，不構成臨床診斷。
 
 ![單畫布工作站 1920×1080](docs/images/studio-preview-1920x1080.png)
 
 ![雙畫布筆電版面 1366×768](docs/images/studio-preview-1366x768.png)
+
+兩張咬合面照片分別經 SegmentAnyTooth 實際 CUDA 推論，各產生 14 個牙齒遮罩與 14 個相異的 FDI 牙位編號，皆全數確認，未手動修正。
+
+**上顎咬合面**　採用 6 個 Zenodo 原始齲齒框，平均信心分數為 96.29%，選取 26 號牙。
+
+![上顎咬合面 1920×1080](docs/images/studio-preview-upper-1920x1080.png)
+
+**下顎咬合面**　採用 5 個 Zenodo 原始齲齒框，平均信心分數為 96.17%，選取 36 號牙。
+
+![下顎咬合面 1920×1080](docs/images/studio-preview-lower-1920x1080.png)
+
+> **以上截圖僅為系統功能示範與參考，所有示範標註皆非專業牙醫師標註，不代表正式臨床診斷或醫療建議。**
 
 ## 三層授權與產生的標註檔案說明
 
@@ -137,11 +151,13 @@ segmentanytooth_yolo11_upper.pt
 
 Ultralytics YOLO 採 AGPL-3.0（或另購企業授權）。散布整合作品或提供網路服務前，請確認原始碼提供義務。HQ-SAM 採 Apache-2.0。詳見[合規紀錄](docs/COMPLIANCE_AUDIT.md)。
 
-### 2. 外部預訓練模型
+### 2. SegmentAnyTooth 預訓練權重與衍生遮罩
 
 [SegmentAnyTooth 原始碼](https://github.com/thangngoc89/SegmentAnyTooth/blob/main/LICENSE) 採用 MIT 授權。本專案**未附預訓練權重**（`segmentanytooth_*.pt`）。依 [SegmentAnyTooth 非商業使用授權條款](https://github.com/thangngoc89/SegmentAnyTooth/blob/main/SegmentAnyTooth_license_agreement.pdf)，權重僅供內部研究、測試及評估。商用須另訂書面協議。依第 3.6 條，學術發表須引用 [Nguyen et al. (2025)](https://doi.org/10.1016/j.jds.2025.01.003) 並致謝開發者，公開論文及報告須於發布時立即送交計畫主持人。
 
-### 3. 產生的標註檔案與來源資料集
+### 3. 預覽影像（CC BY 4.0）與標註檔案
+
+上方署名的預覽照片與原始齲齒框適用 CC BY 4.0。預訓練權重與衍生遮罩依 SegmentAnyTooth 非商業使用授權處理。公開散布遮罩前，請向授權方確認使用範圍。
 
 - **影像**：請遵守來源資料集及機構的授權條款。
 - **人工標註**：`labels/<stem>.txt` 與 `annotations/<stem>.json` 中的人工標註歸標註者或其所屬機構所有。JSON 記錄每顆牙的標註來源、是否為模擬資料及複核狀態（`source_type`、`is_from_mock`、`review_status`），以及檔案的標註結構版本（`annotation_schema_version`）。
