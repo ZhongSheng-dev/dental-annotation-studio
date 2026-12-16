@@ -173,8 +173,8 @@ export function RightInspector() {
         })}
         {!!i.imported_annotations.length && <>
           <h2>來源標註待裁決 · 已處理 {i.imported_annotations.length-pending.length}</h2>
-          {pending.map(a=><div key={a.id} className="text-xs">
-            {a.normalized_class ?? a.original_class_name ?? a.original_class_id ?? '未知'}
+          {pending.map((a,n)=><div key={a.id} className="text-xs">
+            {a.source_format==='dental_pipeline' ? '#'+(n+1)+' '+(a.normalized_class==='caries'?'疑似蛀牙':'疑似牙齦發炎')+' · FDI '+((a.normalized_annotation_json as any).fdi ?? '—')+' · '+Math.round((a.normalized_annotation_json as any).confidence*100)+'%' : a.normalized_class ?? a.original_class_name ?? a.original_class_id ?? '未知'}
             <div className="truncate" title={JSON.stringify(a.original_annotation_json)}>{JSON.stringify(a.normalized_annotation_json ?? a.original_annotation_json)}</div>
             <button className="btn-secondary" onClick={()=>s.review(id=>api.resolveSource(id,a.id,'adopt'))}>採用</button>
             <button className="btn-ghost" onClick={()=>s.review(id=>api.resolveSource(id,a.id,'reject'))}>駁回</button>
@@ -295,3 +295,4 @@ export function RightInspector() {
     </aside>
   )
 }
+

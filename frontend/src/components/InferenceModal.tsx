@@ -23,8 +23,26 @@ export function InferenceModal() {
     setError('')
     try { await action() } catch(e) { setError(String(e)) } finally { setBusy(false) }
   }
-  return <Sheet title="SegmentAnyTooth · AI 預標註" close={close} busy={busy}>
+  return <Sheet title="AI 預標註" close={close} busy={busy}>
     <div className="grid gap-4">
+      <h2>目前影像　{image.relative_path}</h2>
+      <label>拍攝視角
+        <select className="field-select" aria-label="三模型視角" disabled={busy} value={view}
+          onChange={e=>setView(e.target.value as typeof view)}><Options values={views}/></select>
+      </label>
+      <p>牙齒分割與 FDI、蛀牙、牙齦發炎。僅處理尚未標註的單張影像，側面及咬合面結果僅供探索。</p>
+      <button className="btn-primary" data-testid="triple" disabled={busy||running(job)||view==='unknown'||s.loading||!!s.pending}
+        onClick={()=>execute(async()=>{
+          const response=await fetch('/api/v1/triple/'+image.id,{method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({view,version:image.version,annotation_version:image.annotation_version})})
+          const result=await response.json()
+          if(!response.ok)throw Error(result.detail||'無法完成推論')
+          await s.refreshList()
+          await s.open(image.id)
+          setStudio({masksVisible:true,labels:true,lesions:true,original:false,hideOverlay:false,inspectorOpen:true})
+          close()
+        })}>{busy?'模型執行中，請保留視窗…':'一鍵執行三模型'}</button>
+      <details><summary>其他工具：僅牙齒分割與模擬批次</summary>
       <div className="tools w-fit">
         <button disabled={busy||running(job)} aria-pressed={!mock} onClick={()=>setMock(false)}>Real Mode</button>
         <button disabled={busy||running(job)} aria-pressed={mock} onClick={()=>setMock(true)}>Mock Mode</button>
@@ -65,7 +83,8 @@ export function InferenceModal() {
       {running(job) ? <button className="btn-secondary" disabled={busy||job?.status==='cancelled'}
         onClick={()=>execute(s.cancelBatchInference)}>取消批次預標註</button> :
         <button className="btn-secondary" disabled={disabled} onClick={()=>execute(()=>s.startBatchInference(options))}>開始批次預標註</button>}
-      {error && <p role="alert" className="break-words">{error}</p>}
+      </details>{error && <p role="alert" className="break-words">{error}</p>}
     </div>
   </Sheet>
 }
+
