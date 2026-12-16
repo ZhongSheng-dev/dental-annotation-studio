@@ -342,6 +342,15 @@ export function KonvaImagePane({
                   .map((r) => (
                     <Mark image={i} key={`${r.id}-${r.version}`} row={r} badge={badges.get(r.id)} />
                   ))}
+                {!left && !hidden && s.lesions && i.imported_annotations.filter(a=>a.review_status==='pending').map((a,n)=>{
+                  const box=(a.normalized_annotation_json as {bbox?:number[]}|null)?.bbox
+                  if(a.source_format!=='dental_pipeline'||!box)return null
+                  const [x,y,x2,y2]=box,color=a.normalized_class==='caries'?'#ffbc36':'#65ffff'
+                  return <Group key={a.id} x={x} y={y} listening={false}>
+                    <Rect width={x2-x} height={y2-y} stroke={color} strokeWidth={2/v.scale} dash={[6/v.scale,3/v.scale]}/>
+                    <Text text={'#'+(n+1)} fill={color} stroke="#102134" strokeWidth={3/v.scale} fillAfterStrokeEnabled fontStyle="bold" fontSize={16/v.scale}/>
+                  </Group>
+                })}
                 {!hidden && draft && (
                   <Rect
                     {...shape(draft)}
@@ -368,3 +377,4 @@ export function KonvaImagePane({
     </section>
   )
 }
+
